@@ -4,18 +4,17 @@ import { StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { COLORS, FONTS } from '../constants/theme';
 
-export default function WhyChooseDrishtee() {
-  const features = [
-    { title: 'ISO Certified', sub: 'ISO 9001:2015 Certified Institute', icon: 'verified', color: '#2563eb' },
-    { title: 'Experienced Faculty', sub: 'Highly Qualified & Experienced', icon: 'co-present', color: '#7c3aed' },
-    { title: '100% Placement', sub: 'Practical Oriented Training', icon: 'group', color: '#059669' },
-    { title: 'Student Support', sub: 'Always Here to Help You', icon: 'support-agent', color: '#d97706' },
-  ];
+const FEATURES = [
+  { title: 'ISO Certified', sub: 'ISO 9001:2015 Certified Institute', icon: 'verified', color: '#2563eb', bg: '#eff6ff', badge: '#dbeafe' },
+  { title: 'Experienced Faculty', sub: 'Highly Qualified & Experienced', icon: 'co-present', color: '#7c3aed', bg: '#f5f3ff', badge: '#ede9fe' },
+  { title: '100% Placement', sub: 'Practical Oriented Training', icon: 'group', color: '#059669', bg: '#ecfdf5', badge: '#d1fae5' },
+  { title: 'Student Support', sub: 'Always Here to Help You', icon: 'support-agent', color: '#d97706', bg: '#fffbeb', badge: '#fef3c7' },
+];
 
+export default function WhyChooseDrishtee() {
   return (
-    <View style={styles.outerContainer}>
-      {/* Heading & Tagline moved here */}
-      <View style={styles.headerContainer}>
+    <View style={styles.wrap}>
+      <View style={styles.header}>
         <Text style={styles.tagline}>
           WHY CHOOSE <Text style={{ color: COLORS.danger }}>DRISHTEE</Text>
         </Text>
@@ -24,18 +23,15 @@ export default function WhyChooseDrishtee() {
         </Text>
       </View>
 
-      <View style={styles.whyBox}>
-        {features.map((item, idx) => (
-          <React.Fragment key={idx}>
-            <View style={styles.whyItem}>
-              <View style={[styles.whyCircle, { backgroundColor: `${item.color}15` }]}>
-                <MaterialIcons name={item.icon} size={22} color={item.color} />
-              </View>
-              <Text style={styles.whyTitle}>{item.title}</Text>
-              <Text style={styles.whySub} numberOfLines={2}>{item.sub}</Text>
+      <View style={styles.box}>
+        {FEATURES.map(({ title, sub, icon, color, bg, badge }) => (
+          <View key={title} style={[styles.card, { backgroundColor: bg }]}>
+            <View style={[styles.circle, { backgroundColor: badge }]}>
+              <MaterialIcons name={icon} size={23} color={color} />
             </View>
-            {idx < features.length - 1 && <View style={styles.divider} />}
-          </React.Fragment>
+            <Text style={styles.itemTitle} numberOfLines={2}>{title}</Text>
+            <Text style={styles.itemSub} numberOfLines={2}>{sub}</Text>
+          </View>
         ))}
       </View>
     </View>
@@ -43,77 +39,55 @@ export default function WhyChooseDrishtee() {
 }
 
 const styles = StyleSheet.create({
-  outerContainer: {
-    marginHorizontal: 16,
-    marginTop: 18,
-    marginBottom: 20, // <-- Yahan bottom margin add kar diya hai
-  },
-  headerContainer: {
-    marginBottom: 12,
-  },
-  tagline: {
-    fontSize: 10,
-    fontWeight: '800',
-    fontFamily: FONTS.bold,
-    color: COLORS.darkGray,
-    letterSpacing: 1,
-    marginBottom: 2,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '900',
-    fontFamily: FONTS.bold,
-    color: COLORS.darkGray,
-  },
-  whyBox: {
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+  wrap: { marginHorizontal: 16, marginTop: 18, marginBottom: 20 },
+  header: { marginBottom: 12 },
+  tagline: { fontSize: 10, fontWeight: '800', fontFamily: FONTS.bold, color: COLORS.darkGray, letterSpacing: 1, marginBottom: 2 },
+  title: { fontSize: 18, fontWeight: '900', fontFamily: FONTS.bold, color: COLORS.darkGray },
+  box: {
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.9)',
+    borderColor: '#ffffff',
     borderRadius: 20,
-    paddingVertical: 18,
-    paddingHorizontal: 12,
+    padding: 10,
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 6,
     shadowColor: '#0284c7',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
     elevation: 3,
   },
-  whyItem: {
+  card: {
     flex: 1,
     alignItems: 'center',
+    borderRadius: 14,
+    paddingVertical: 10,
     paddingHorizontal: 4,
+    borderWidth: 1,
+    borderColor: '#ffffff',
   },
-  whyCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  circle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 7,
   },
-  whyTitle: {
-    fontSize: 10.5,
+  itemTitle: {
+    fontSize: 10,
     fontWeight: '700',
     fontFamily: FONTS.bold,
     color: '#071e3d',
     textAlign: 'center',
     marginBottom: 3,
-    minHeight: 28,
+    minHeight: 26,
   },
-  whySub: {
+  itemSub: {
     fontSize: 8.5,
     fontFamily: FONTS.regular,
-    color: '#64748b',
+    color: '#475569',
     textAlign: 'center',
     lineHeight: 11,
-  },
-  divider: {
-    width: 1,
-    height: '65%',
-    backgroundColor: '#e2e8f0',
-    marginHorizontal: 2,
   },
 });

@@ -6,14 +6,14 @@ import PopularCourses from '../components/PopularCourses';
 import RecentStudents from '../components/RecentStudents';
 import QuiceServices from './QuiceServices';
 import WhyChooseDrishtee from '../components/WhyChooseDrishtee';
-import LetestNotice from '../components/LetestNotice';
 import StudentTestimonials from '../components/StudentTestimonials';
 import QuickInquiryWidget from '../components/QuickInquiryModal';
 import CardSlider from '../components/CardSlider';
 import DirectorMessage from '../components/DirectorMessage';
-import UpgradeSkills from '../components/UpgradeSkills';
+// import UpgradeSkills from '../components/UpgradeSkills';
 import JoinBatchBanner from '../components/JoinBatchBanner';
 import HomeOffers from "../components/HomeOffers/HomeOffers"
+import AboutBanner from '../components/AboutBanner';
 export default function HomeScreen() {
   return (
     <View style={styles.mainContainer}>
@@ -21,14 +21,14 @@ export default function HomeScreen() {
         <Header />
         <Hero />
         <PopularCourses />
-        <RecentStudents />
-        <LetestNotice />
+        <AboutBanner />
         <QuiceServices />
+        <HomeOffers />
+        <RecentStudents />
         <WhyChooseDrishtee />
-        <UpgradeSkills />
+        {/* <UpgradeSkills /> */}
         <StudentTestimonials />
         <QuickInquiryWidget />
-        <HomeOffers />
         <CardSlider />
         <DirectorMessage />
         <JoinBatchBanner />
@@ -39,6 +39,6 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  mainContainer: { flex: 1, backgroundColor: '#f4f7fb' },
+  mainContainer: { flex: 1, backgroundColor: '#ffffff' },
   container: { flex: 1 },
 });

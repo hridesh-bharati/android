@@ -1,144 +1,203 @@
-// src/components/JoinBatchBanner.js
-import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, Dimensions, Image } from 'react-native';
+// src/components/JoinBanner.js
+import React, { useEffect, useRef } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  Image,
+  Animated,
+  Easing,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { COLORS, FONTS } from '../constants/theme';
-import { navigationRef } from '../services/NavigationService';
+import { useNavigation } from '@react-navigation/native';
+import { COLORS } from '../constants/theme';
 
-export default function JoinBatchBanner() {
-  const handleApplyNow = () => {
-    if (navigationRef.isReady()) {
-      navigationRef.navigate("Admission");
-    }
+const HORIZONTAL_PADDING = 12;
+
+export default function JoinBanner() {
+  const navigation = useNavigation();
+  const arrowAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(arrowAnim, {
+          toValue: 1,
+          duration: 850,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(arrowAnim, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: true,
+        }),
+        Animated.delay(250),
+      ])
+    );
+
+    loop.start();
+    return () => loop.stop();
+  }, [arrowAnim]);
+
+  const arrowTranslateX = arrowAnim.interpolate({
+    inputRange: [0, 0.2, 1],
+    outputRange: [-8, -5, 9],
+  });
+
+  const arrowOpacity = arrowAnim.interpolate({
+    inputRange: [0, 0.2, 0.75, 1],
+    outputRange: [0, 1, 1, 0],
+  });
+
+  const handleJoinNow = () => {
+    navigation.navigate('Courses');
   };
 
   return (
-    <View style={styles.wrapper}>
-      <View style={styles.bannerCard}>
-        <View style={styles.glowBlob} />
+    <View style={styles.container}>
+      <TouchableOpacity
+        style={styles.bannerCard}
+        activeOpacity={0.9}
+        onPress={handleJoinNow}
+      >
+        {/* 1. MAIN BASE GRADIENT (Light Left -> Dark Right) */}
+        <LinearGradient
+          colors={['#0284c7', '#025aa8', '#012456', '#000814']}
+          locations={[0, 0.4, 0.75, 1]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={StyleSheet.absoluteFillObject}
+        />
 
-        {/* Left Content Container */}
-        <View style={styles.contentContainer}>
-          <Text style={styles.title}>
-            New Batch Starts <Text style={{ color: COLORS.primary || '#0d6efd' }}>Every Month</Text>
-          </Text>
-          <Text style={styles.subtitle} numberOfLines={2}>
-            Join Now & Shape Your Future
-          </Text>
+        {/* 2. TOP GLOW */}
+        <LinearGradient
+          colors={['rgba(255, 255, 255, 0.15)', 'transparent']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={StyleSheet.absoluteFillObject}
+        />
 
-          <TouchableOpacity
-            style={styles.applyBtn}
-            activeOpacity={0.85}
-            onPress={handleApplyNow}
-          >
-            <Text style={styles.applyBtnText}>Enroll Now</Text>
-            <MaterialIcons name="arrow-forward" size={16} color={COLORS.white} />
-          </TouchableOpacity>
+        {/* 3. SLANT SHEEN */}
+        <LinearGradient
+          colors={[
+            'rgba(255, 255, 255, 0.0)',
+            'rgba(56, 189, 248, 0.12)',
+            'rgba(255, 255, 255, 0.0)',
+          ]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.slantSheen}
+        />
+
+        {/* Left Megaphone Image */}
+        <Image
+          source={require('../../assets/megaphone.png')}
+          style={styles.megaphoneImage}
+          resizeMode="contain"
+        />
+
+        {/* Center Title & Subtitle */}
+        <View style={styles.textBlock}>
+          <Text style={styles.title} numberOfLines={1}>
+            Get the Best Education with Drishtee
+          </Text>
+          <Text style={styles.subtitle} numberOfLines={1}>
+            Build Your Career with Us!
+          </Text>
         </View>
 
-        {/* Right Image Container */}
-        <View style={styles.imageContainer}>
-          <Image
-            source={require('../../assets/education.png')}
-            style={styles.bannerImage}
-            resizeMode="contain"
-          />
+        {/* Right Yellow Pill CTA Button */}
+        <View style={styles.joinBtn}>
+          <Text style={styles.joinBtnText}>Join Now</Text>
+          <View style={styles.arrowTrack}>
+            <Animated.View
+              style={{
+                transform: [{ translateX: arrowTranslateX }],
+                opacity: arrowOpacity,
+              }}
+            >
+              <MaterialIcons name="arrow-forward" size={16} color="#0f172a" />
+            </Animated.View>
+          </View>
         </View>
-      </View>
+      </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    paddingHorizontal: 16,
-    paddingBottom: 20,
-    backgroundColor: COLORS.background || '#F4F7FB',
+  container: {
+    width: '100%',
+    paddingHorizontal: HORIZONTAL_PADDING,
+    marginVertical: 8,
   },
   bannerCard: {
-    position: 'relative',
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    borderRadius: 24,
-    paddingTop: 16,
-    paddingLeft: 18,
-    paddingRight: 0,
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    width: '100%',
+    height: 76,
+    borderRadius: 20,
     overflow: 'hidden',
-    elevation: 4,
-    shadowColor: '#0284c7',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
+    backgroundColor: '#023e8a',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    position: 'relative',
   },
-  glowBlob: {
+  slantSheen: {
     position: 'absolute',
     top: -20,
-    right: -20,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: 'rgba(2, 132, 199, 0.08)',
+    bottom: -20,
+    right: '16%',
+    width: 68,
+    transform: [{ skewX: '-22deg' }],
   },
-  contentContainer: {
+  megaphoneImage: {
+    width: 48,
+    height: 48,
+    marginRight: 10,
+    zIndex: 2,
+  },
+  textBlock: {
     flex: 1,
-    alignItems: 'flex-start',
-    zIndex: 1,
-    paddingRight: 10,
+    justifyContent: 'center',
+    paddingRight: 8,
+    zIndex: 2,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '900',
-    fontFamily: FONTS.bold,
-    color: '#0f172a',
-    textAlign: 'left',
-    marginBottom: 4,
-    letterSpacing: -0.3,
-    lineHeight: 22,
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.1,
   },
   subtitle: {
-    fontSize: 11.5,
-    fontFamily: FONTS.regular,
-    color: COLORS.gray || '#64748B',
-    textAlign: 'left',
-    fontWeight: '600',
-    marginBottom: 12, // Subtitle aur button ke beech ka gap thoda compact kiya gaya hai
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.92)',
+    marginTop: 2,
   },
-  applyBtn: {
+  joinBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#fd7e14',
-    paddingHorizontal: 18,
-    paddingVertical: 9,
-    borderRadius: 30,
-    elevation: 3,
-    shadowColor: '#fd7e14',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    marginBottom:10,
+    backgroundColor: COLORS.warning || '#facc15',
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 20,
+    zIndex: 2,
   },
-  applyBtnText: {
-    color: '#ffffff',
-    fontSize: 12,
+  joinBtnText: {
+    fontSize: 14.5,
     fontWeight: '800',
-    fontFamily: FONTS.bold,
-    letterSpacing: 0.3,
+    color: '#0f172a',
+    marginRight: 4,
   },
-  imageContainer: {
-    width: 150,
-    height: 130,
+  arrowTrack: {
+    width: 20,
+    height: 18,
+    overflow: 'hidden',
     justifyContent: 'center',
-    alignItems: 'flex-end',
-    zIndex: 1,
-  },
-  bannerImage: {
-    width:200,
-    height: 120,
+    alignItems: 'center',
   },
 });

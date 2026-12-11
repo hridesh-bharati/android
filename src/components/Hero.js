@@ -6,15 +6,14 @@ import {
   View,
   TouchableOpacity,
   FlatList,
-  Dimensions,
+  useWindowDimensions,
   Image,
 } from 'react-native';
+
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { COLORS } from '../constants/theme';
 
-const { width } = Dimensions.get('window');
-
-const slides = [
+const SLIDES = [
   {
     id: '1',
     titleLine1: 'Build Your',
@@ -44,24 +43,24 @@ const slides = [
   },
 ];
 
-export default function Hero() {
+export default function Hero({ onExplorePress }) {
+  const { width } = useWindowDimensions();
+
   const [activeIndex, setActiveIndex] = useState(0);
   const flatListRef = useRef(null);
 
+  // Auto Slider
   useEffect(() => {
     const timer = setInterval(() => {
       setActiveIndex((prevIndex) => {
-        const nextIndex = prevIndex === slides.length - 1 ? 0 : prevIndex + 1;
-        if (flatListRef.current) {
-          try {
-            flatListRef.current.scrollToIndex({
-              index: nextIndex,
-              animated: true,
-            });
-          } catch (e) {
-            // Fallback safety for index range
-          }
-        }
+        const nextIndex =
+          prevIndex === SLIDES.length - 1 ? 0 : prevIndex + 1;
+
+        flatListRef.current?.scrollToIndex({
+          index: nextIndex,
+          animated: true,
+        });
+
         return nextIndex;
       });
     }, 3000);
@@ -69,168 +68,233 @@ export default function Hero() {
     return () => clearInterval(timer);
   }, []);
 
+  // Dot Navigation
+  const handleDotPress = (index) => {
+    setActiveIndex(index);
+
+    flatListRef.current?.scrollToIndex({
+      index,
+      animated: true,
+    });
+  };
+
+  // Update Active Dot
+  const handleMomentumScrollEnd = (event) => {
+    const offsetX = event.nativeEvent.contentOffset.x;
+    const slideIndex = Math.round(offsetX / width);
+
+    if (
+      slideIndex >= 0 &&
+      slideIndex < SLIDES.length &&
+      slideIndex !== activeIndex
+    ) {
+      setActiveIndex(slideIndex);
+    }
+  };
+
+  // Render Slide
   const renderItem = ({ item }) => (
-    <View style={styles.slideContainer}>
+    <View style={[styles.slideContainer, { width }]}>
       <View style={styles.heroCard}>
-        {/* Full Card Background Image */}
+
+        {/* Background Image */}
         <Image
           source={item.image}
           style={styles.backgroundImage}
           resizeMode="cover"
         />
 
-        {/* Content Overlay */}
+        {/* Left Content */}
         <View style={styles.heroLeft}>
+
+          {/* First Heading */}
           <Text style={styles.heroTitle}>
             {item.titleLine1}{' '}
-            <Text style={styles.highlight}>{item.titleLine1Highlight}</Text>
+            <Text style={styles.highlight}>
+              {item.titleLine1Highlight}
+            </Text>
           </Text>
+
+          {/* Second Heading */}
           <Text style={styles.heroTitle}>
             {item.titleLine2}{' '}
-            <Text style={styles.highlight}>{item.titleLine2Highlight}</Text>
+            <Text style={styles.highlight}>
+              {item.titleLine2Highlight}
+            </Text>
           </Text>
-          <Text style={styles.heroSubText}>{item.subtitle}</Text>
-          <TouchableOpacity style={styles.exploreBtn} activeOpacity={0.85}>
-            <Text style={styles.exploreBtnText}>Explore Courses</Text>
+
+          {/* Subtitle */}
+          <Text style={styles.heroSubText}>
+            {item.subtitle}
+          </Text>
+
+          {/* Admission Button */}
+          <TouchableOpacity
+            style={styles.exploreBtn}
+            activeOpacity={0.85}
+            onPress={() => onExplorePress?.(item)}
+          >
+            <Text style={styles.exploreBtnText} numberOfLines={1}>
+              Admission Open
+            </Text>
+
             <MaterialIcons
               name="arrow-forward"
               size={15}
-              color={COLORS.white}
-              style={{ marginLeft: 6 }}
+              color="#FFFFFF"
+              style={styles.btnIcon}
             />
           </TouchableOpacity>
+
         </View>
       </View>
     </View>
   );
 
-  const onScroll = (event) => {
-    const slideIndex = Math.round(event.nativeEvent.contentOffset.x / width);
-    if (slideIndex >= 0 && slideIndex < slides.length) {
-      setActiveIndex(slideIndex);
-    }
-  };
-
   return (
     <View style={styles.wrapper}>
-      {/* Curved Dark Navy Background Header */}
-      <View style={styles.navyBackdrop} />
 
+      {/* Horizontal Slider */}
       <FlatList
         ref={flatListRef}
-        data={slides}
+        data={SLIDES}
         renderItem={renderItem}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        onScroll={onScroll}
+        onMomentumScrollEnd={handleMomentumScrollEnd}
         scrollEventThrottle={16}
         keyExtractor={(item) => item.id}
-        getItemLayout={(data, index) => ({
+        getItemLayout={(_, index) => ({
           length: width,
           offset: width * index,
           index,
         })}
       />
 
-      {/* Pagination Dots */}
+      {/* Slider Dots */}
       <View style={styles.dotsRow}>
-        {slides.map((_, index) => (
-          <View
-            key={index}
-            style={[styles.dot, activeIndex === index && styles.activeDot]}
+        {SLIDES.map((slide, index) => (
+          <TouchableOpacity
+            key={slide.id}
+            activeOpacity={0.8}
+            onPress={() => handleDotPress(index)}
+            style={[
+              styles.dot,
+              activeIndex === index && styles.activeDot,
+            ]}
           />
         ))}
       </View>
+
     </View>
   );
 }
 
+// Styles
 const styles = StyleSheet.create({
+
   wrapper: {
-    position: 'relative',
+    backgroundColor: '#FFFFFF',
+    paddingBottom: 6,
     marginBottom: 8,
   },
-  navyBackdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 120,
-    backgroundColor: COLORS.primary,
-    borderBottomLeftRadius: 36,
-    borderBottomRightRadius: 36,
-  },
+
   slideContainer: {
-    width,
+    backgroundColor: '#FFFFFF',
     paddingTop: 10,
   },
+
   heroCard: {
     height: 185,
     marginHorizontal: 16,
     borderRadius: 24,
-    backgroundColor: COLORS.white,
-    position: 'relative',
+    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
   },
+
   backgroundImage: {
     ...StyleSheet.absoluteFillObject,
     width: '100%',
     height: '100%',
   },
+
   heroLeft: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     left: 0,
+
     width: '62%',
+
     paddingVertical: 18,
     paddingLeft: 18,
+
     justifyContent: 'center',
     zIndex: 2,
   },
+
+  // Navy Blue Heading
   heroTitle: {
-    color: COLORS.darkGray,
+    color: '#003375',
     fontSize: 19,
     fontWeight: '800',
     lineHeight: 25,
   },
+
+  // Royal Blue Highlight
   highlight: {
-    color: COLORS.secondary,
+    color: '#0970d6',
   },
+
+  // Dark Blue Subtitle
   heroSubText: {
-    color: COLORS.gray,
+    color: '#24466D',
     fontSize: 11,
     lineHeight: 16,
     marginTop: 6,
     marginBottom: 12,
+    fontWeight: '500',
   },
+
+  // Red Admission Button
   exploreBtn: {
-    backgroundColor: COLORS.secondary,
+    backgroundColor: '#d8001d',
+
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
+    justifyContent: 'center',
+
+    paddingHorizontal: 15,
     paddingVertical: 8,
-    borderRadius: 8,
+
+    borderRadius: 30,
     alignSelf: 'flex-start',
-    elevation: 3,
+    flexShrink: 0,
   },
+
   exploreBtnText: {
-    color: COLORS.white,
-    fontSize: 12,
-    fontWeight: '700',
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
+    lineHeight: 16,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
+
+  btnIcon: {
+    marginLeft: 6,
+  },
+
+  // Slider Dots
   dotsRow: {
+    backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 10,
+    paddingTop: 10,
   },
+
   dot: {
     width: 7,
     height: 7,
@@ -238,9 +302,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.lightGray,
     marginHorizontal: 3.5,
   },
+
   activeDot: {
-    backgroundColor: COLORS.secondary,
+    backgroundColor: '#0756A5',
     width: 20,
     borderRadius: 4,
   },
+
 });

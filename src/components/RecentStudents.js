@@ -22,15 +22,14 @@ import { AuthContext } from "../context/AuthContext";
 import { useNavigation } from "@react-navigation/native";
 import { navigationRef } from "../services/NavigationService";
 
-const COLORS = {
+const THEME = {
   primary: "#0284c7",
-  primaryDark: "#0369a1",
   navy: "#0F172A",
-  background: "#F4F7FB",
   white: "#FFFFFF",
+  softBg: "#F8FAFC",
+  lightBorder: "#EEF2F6",
   textDark: "#0F172A",
   textMuted: "#64748B",
-  border: "#E2E8F0",
   blueLight: "#E0F2FE",
   green: "#10B981",
   greenLight: "#ECFDF5",
@@ -45,14 +44,7 @@ export default function RecentStudents() {
   const navigation = useNavigation();
 
   const isAdmin =
-    role === "admin" ||
-    user?.email?.toLowerCase() === "hridesh027@gmail.com";
-
-  const getOptimizedImg = (url) => {
-    if (!url)
-      return "https://ui-avatars.com/api/?name=Student&background=0284c7&color=fff";
-    return url;
-  };
+    role === "admin" || user?.email?.toLowerCase() === "hridesh027@gmail.com";
 
   useEffect(() => {
     const q = query(
@@ -60,6 +52,7 @@ export default function RecentStudents() {
       orderBy("createdAt", "desc"),
       limit(8)
     );
+
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
@@ -71,38 +64,26 @@ export default function RecentStudents() {
         setLoading(false);
       }
     );
-    return () => unsubscribe();
+
+    return unsubscribe;
   }, []);
 
   if (loading || students.length === 0) return null;
 
-  const handleAdmission = () => {
+  const goTo = (route, params) => {
     if (navigationRef.isReady()) {
-      navigationRef.navigate("Admission");
+      navigationRef.navigate(route, params);
     } else {
-      navigation.navigate("Admission");
-    }
-  };
-
-  const handleProfile = (email) => {
-    if (!email) {
-      console.warn("Student email missing for profile route");
-      return;
-    }
-    if (navigationRef.isReady()) {
-      navigationRef.navigate("StudentProfile", { email });
-    } else {
-      navigation.navigate("StudentProfile", { email });
+      navigation.navigate(route, params);
     }
   };
 
   return (
     <View style={styles.wrapper}>
-      {/* ===== Header ===== */}
       <View style={styles.headerRow}>
-        <View style={styles.titleContainer}>
+        <View style={styles.titleBox}>
           <Text style={styles.headerTitle}>
-            <Text style={styles.headerTitleAccent}>Our </Text>New Members
+            <Text style={styles.headerAccent}>Our </Text>New Members
           </Text>
           <Text style={styles.headerSub}>Recently joined Drishtee family</Text>
         </View>
@@ -110,93 +91,83 @@ export default function RecentStudents() {
         <TouchableOpacity
           style={styles.admissionBtn}
           activeOpacity={0.85}
-          onPress={handleAdmission}
+          onPress={() => goTo("Admission")}
         >
-          <MaterialIcons name="add" size={13} color={COLORS.white} />
+          <MaterialIcons name="add" size={13} color={THEME.white} />
           <Text style={styles.admissionBtnText}>New Admission</Text>
         </TouchableOpacity>
       </View>
 
-      {/* ===== Horizontal Scroll ===== */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContainer}
+        contentContainerStyle={styles.scrollRow}
       >
         {students.map((s) => {
-          const studentName = s.name || s.fullName || "Unnamed Student";
-          const isMainBranch = s.branch === "DIIT124" || s.branch === "Main";
-          const branchLabel = isMainBranch ? "Main" : s.branch || "Branch";
-          const branchColor = isMainBranch ? COLORS.primary : COLORS.amber;
+          const name = s.name || s.fullName || "";
+          const isMain = s.branch === "DIIT124" || s.branch === "Main";
+          const branch = isMain ? "Main" : s.branch || "";
 
           return (
-            <View key={s.id || s.email} style={styles.card}>
-              {/* ===== Image + Badge ===== */}
-              <View style={styles.imageWrapper}>
-                <Image
-                  source={{ uri: getOptimizedImg(s.photoUrl) }}
-                  style={styles.studentImg}
-                  resizeMode="cover"
-                />
+            <View key={s.id} style={styles.card}>
+              <View style={styles.imgBox}>
+                {s.photoUrl ? (
+                  <Image
+                    source={{ uri: s.photoUrl }}
+                    style={styles.img}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={styles.placeholder}>
+                    <MaterialIcons name="person" size={34} color={THEME.textMuted} />
+                  </View>
+                )}
 
-                {/* Gradient-like overlay at bottom for better badge contrast */}
-                <View style={styles.imageOverlay} />
-
-                <View
-                  style={[
-                    styles.branchBadge,
-                    { backgroundColor: branchColor },
-                  ]}
-                >
-                  <Text style={styles.branchBadgeText}>{branchLabel}</Text>
-                </View>
+                {branch ? (
+                  <View
+                    style={[
+                      styles.branchTag,
+                      { backgroundColor: isMain ? THEME.primary : THEME.amber },
+                    ]}
+                  >
+                    <Text style={styles.branchText}>{branch}</Text>
+                  </View>
+                ) : null}
               </View>
 
-              {/* ===== Card Body ===== */}
-              <View style={styles.cardBody}>
-                {/* Name with verified icon */}
-                <View style={styles.nameRow}>
-                  <MaterialIcons
-                    name="verified"
-                    size={12}
-                    color={COLORS.primary}
-                  />
-                  <Text
-                    style={styles.studentName}
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                  >
-                    {studentName}
-                  </Text>
-                </View>
+              <View style={styles.body}>
+                {name ? (
+                  <View style={styles.nameRow}>
+                    <MaterialIcons name="verified" size={12} color={THEME.primary} />
+                    <Text style={styles.name} numberOfLines={1}>
+                      {name}
+                    </Text>
+                  </View>
+                ) : null}
 
-                {/* Course badge */}
-                <View style={styles.courseBadge}>
-                  <Text style={styles.courseBadgeText} numberOfLines={1}>
-                    {s.course || "General Course"}
-                  </Text>
-                </View>
+                {s.course ? (
+                  <View style={styles.courseTag}>
+                    <Text style={styles.courseText} numberOfLines={1}>
+                      {s.course}
+                    </Text>
+                  </View>
+                ) : null}
 
-                {/* Action — admin sees button, others see verified */}
                 {isAdmin ? (
                   <TouchableOpacity
                     style={styles.profileBtn}
                     activeOpacity={0.85}
-                    onPress={() => handleProfile(s.email)}
+                    onPress={() => s.email && goTo("StudentProfile", { email: s.email })}
                   >
-                    <Text style={styles.profileBtnText}>View Profile</Text>
-                    <MaterialIcons
-                      name="arrow-forward"
-                      size={11}
-                      color={COLORS.white}
-                    />
+                    <Text style={styles.profileText}>View Profile</Text>
+                    <MaterialIcons name="arrow-forward" size={11} color={THEME.white} />
                   </TouchableOpacity>
                 ) : (
-                  <View style={styles.verifiedBox}>
+                  <View style={styles.verifiedPill}>
                     <MaterialCommunityIcons
                       name="shield-check"
                       size={11}
-                      color={COLORS.green}
+                      color={THEME.green}
                     />
                     <Text style={styles.verifiedText}>Verified Student</Text>
                   </View>
@@ -212,89 +183,75 @@ export default function RecentStudents() {
 
 const styles = StyleSheet.create({
   wrapper: {
-    paddingVertical: 14,
-    backgroundColor: COLORS.background,
+    marginTop: 18,
+    paddingVertical: 8,
   },
-
-  // ===== Header =====
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 16,
-    marginBottom: 14,
+    marginBottom: 12,
   },
-  titleContainer: {
+  titleBox: {
     flex: 1,
     paddingRight: 8,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: "900",
-    color: COLORS.navy,
-    letterSpacing: 0.2,
+    color: THEME.navy,
   },
-  headerTitleAccent: {
-    color: COLORS.red,
+  headerAccent: {
+    color: THEME.red,
   },
   headerSub: {
     fontSize: 11,
-    color: COLORS.textMuted,
+    color: THEME.textMuted,
     fontWeight: "600",
     marginTop: 2,
   },
   admissionBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: COLORS.primary,
+    backgroundColor: THEME.primary,
     paddingHorizontal: 11,
     paddingVertical: 7,
     borderRadius: 11,
     gap: 3,
   },
   admissionBtnText: {
-    color: COLORS.white,
+    color: THEME.white,
     fontSize: 11,
     fontWeight: "800",
-    letterSpacing: 0.2,
   },
-
-  // ===== Scroll =====
-  scrollContainer: {
+  scrollRow: {
     paddingHorizontal: 16,
-    paddingBottom: 4,
     gap: 12,
   },
-
-  // ===== Card =====
   card: {
-    width: 150,
-    backgroundColor: COLORS.white,
-    borderRadius: 18,
-    overflow: "hidden",
+    width: 146,
+    backgroundColor: THEME.softBg,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(0, 0, 0, 0.05)", // ✅ subtle, no dark shadow
+    borderColor: THEME.lightBorder,
+    overflow: "hidden",
   },
-
-  // ===== Image =====
-  imageWrapper: {
-    height: 140,
-    backgroundColor: COLORS.border,
+  imgBox: {
+    height: 134,
+    backgroundColor: "#EEF2F6",
     position: "relative",
   },
-  studentImg: {
+  img: {
     width: "100%",
     height: "100%",
   },
-  imageOverlay: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 40,
-    backgroundColor: "rgba(0, 0, 0, 0.08)",
+  placeholder: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  branchBadge: {
+  branchTag: {
     position: "absolute",
     top: 8,
     right: 8,
@@ -302,18 +259,16 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 7,
   },
-  branchBadgeText: {
+  branchText: {
     fontSize: 8.5,
     fontWeight: "900",
-    color: COLORS.white,
-    letterSpacing: 0.3,
+    color: THEME.white,
     textTransform: "uppercase",
   },
-
-  // ===== Card Body =====
-  cardBody: {
+  body: {
     padding: 10,
     alignItems: "center",
+    backgroundColor: THEME.white,
   },
   nameRow: {
     flexDirection: "row",
@@ -321,52 +276,46 @@ const styles = StyleSheet.create({
     gap: 3,
     marginBottom: 5,
   },
-  studentName: {
+  name: {
     fontSize: 11.5,
     fontWeight: "800",
-    color: COLORS.textDark,
+    color: THEME.textDark,
     flexShrink: 1,
   },
-  courseBadge: {
-    backgroundColor: COLORS.blueLight,
+  courseTag: {
+    backgroundColor: THEME.blueLight,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 7,
     marginBottom: 8,
     maxWidth: "100%",
   },
-  courseBadgeText: {
+  courseText: {
     fontSize: 9.5,
     fontWeight: "700",
-    color: COLORS.primary,
-    letterSpacing: 0.2,
+    color: THEME.primary,
   },
-
-  // ===== Profile Button =====
   profileBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     width: "100%",
-    backgroundColor: COLORS.primary,
+    backgroundColor: THEME.primary,
     paddingVertical: 6,
     borderRadius: 9,
     gap: 4,
   },
-  profileBtnText: {
+  profileText: {
     fontSize: 10.5,
     fontWeight: "800",
-    color: COLORS.white,
-    letterSpacing: 0.2,
+    color: THEME.white,
   },
-
-  // ===== Verified Box =====
-  verifiedBox: {
+  verifiedPill: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    backgroundColor: COLORS.greenLight,
+    backgroundColor: THEME.greenLight,
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 9,
@@ -375,7 +324,6 @@ const styles = StyleSheet.create({
   verifiedText: {
     fontSize: 9.5,
     fontWeight: "800",
-    color: COLORS.green,
-    letterSpacing: 0.2,
+    color: THEME.green,
   },
 });

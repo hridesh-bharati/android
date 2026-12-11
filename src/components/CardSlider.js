@@ -1,11 +1,9 @@
 // src/components/CardSlider.js
 import React, { useRef, useEffect, useState } from 'react';
-import { StyleSheet, View, ScrollView, Image, Dimensions } from 'react-native';
+import { StyleSheet, View, ScrollView, Image } from 'react-native';
 import { COLORS } from '../constants/theme';
 
-const { width } = Dimensions.get('window');
-
-const SLIDES_DATA = [
+const SLIDES = [
   { id: 2, file: require('../../assets/ehack.avif') },
   { id: 3, file: require('../../assets/cpp.avif') },
   { id: 4, file: require('../../assets/office.avif') },
@@ -16,72 +14,68 @@ const SLIDES_DATA = [
   { id: 9, file: require('../../assets/ppt.avif') },
   { id: 10, file: require('../../assets/python.avif') },
   { id: 11, file: require('../../assets/ai1.avif') },
-  { id: 12, file: require('../../assets/ps1.avif') }
+  { id: 12, file: require('../../assets/ps1.avif') },
 ];
 
-const SLIDE_WIDTH = 195;
+const CARD_WIDTH = 180;
+const GAP = 15;
+const STEP = CARD_WIDTH + GAP;
+const LOOP_SLIDES = [...SLIDES, ...SLIDES];
 
 export default function CardSlider() {
   const sliderRef = useRef(null);
+  const posRef = useRef(0);
   const [activeDot, setActiveDot] = useState(0);
 
   useEffect(() => {
-    let scrollPosition = 0;
-    const autoScrollTimer = setInterval(() => {
-      if (!sliderRef.current) return;
-      
-      scrollPosition += SLIDE_WIDTH;
-      const maxScroll = SLIDES_DATA.length * SLIDE_WIDTH;
+    const maxScroll = SLIDES.length * STEP;
 
-      if (scrollPosition >= maxScroll) {
-        scrollPosition = 0;
+    const timer = setInterval(() => {
+      if (!sliderRef.current) return;
+      const next = posRef.current + STEP;
+
+      if (next >= maxScroll) {
+        posRef.current = 0;
         sliderRef.current.scrollTo({ x: 0, animated: false });
       } else {
-        sliderRef.current.scrollTo({ x: scrollPosition, animated: true });
+        posRef.current = next;
+        sliderRef.current.scrollTo({ x: next, animated: true });
       }
     }, 2800);
 
-    return () => clearInterval(autoScrollTimer);
+    return () => clearInterval(timer);
   }, []);
 
-  const handleScrollTracking = (e) => {
-    const rawIndex = Math.round(e.nativeEvent.contentOffset.x / SLIDE_WIDTH);
-    const indexBound = rawIndex % SLIDES_DATA.length;
-    if (activeDot !== indexBound) {
-      setActiveDot(indexBound);
-    }
+  const handleScroll = (e) => {
+    const x = e.nativeEvent.contentOffset.x;
+    posRef.current = x;
+    const dot = Math.round(x / STEP) % SLIDES.length;
+    if (dot !== activeDot) setActiveDot(dot);
   };
 
   return (
-    <View style={styles.sectionContainer}>
+    <View style={styles.wrap}>
       <ScrollView
         ref={sliderRef}
         horizontal
         showsHorizontalScrollIndicator={false}
-        onScroll={handleScrollTracking}
+        onScroll={handleScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={styles.scrollContainer}
+        contentContainerStyle={styles.list}
         decelerationRate="fast"
       >
-        {[...SLIDES_DATA, ...SLIDES_DATA].map((slide, index) => (
-          <View key={`${slide.id}-${index}`} style={styles.cardFrame}>
-            <Image
-              source={slide.file}
-              style={styles.cardImage}
-              resizeMode="cover"
-            />
+        {LOOP_SLIDES.map((slide, idx) => (
+          <View key={`${slide.id}-${idx}`} style={styles.card}>
+            <Image source={slide.file} style={styles.image} resizeMode="cover" />
           </View>
         ))}
       </ScrollView>
 
-      <View style={styles.dotPaginationRow}>
-        {SLIDES_DATA.map((_, idx) => (
+      <View style={styles.dots}>
+        {SLIDES.map((_, idx) => (
           <View
             key={idx}
-            style={[
-              styles.dotPill,
-              idx === activeDot ? styles.dotActive : styles.dotInactive
-            ]}
+            style={[styles.dot, idx === activeDot ? styles.dotActive : styles.dotInactive]}
           />
         ))}
       </View>
@@ -90,42 +84,41 @@ export default function CardSlider() {
 }
 
 const styles = StyleSheet.create({
-  sectionContainer: {
+  wrap: {
+    marginTop: 10,
     paddingVertical: 10,
-    backgroundColor: 'transparent',
+    paddingHorizontal: 4,
     width: '100%',
-    paddingHorizontal: 4, 
   },
-  scrollContainer: {
+  list: {
     paddingHorizontal: 16,
-    gap: 15,
+    gap: GAP,
   },
-  cardFrame: {
-    width: 180,
+  card: {
+    width: CARD_WIDTH,
     height: 110,
     borderRadius: 14,
     overflow: 'hidden',
-    backgroundColor: 'transparent',
-    borderWidth: 2,                     
-    borderColor: '#FFFFFF',             
+    borderWidth: 2,
+    borderColor: '#ffffff',
     elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 5,
   },
-  cardImage: {
+  image: {
     width: '100%',
     height: '100%',
   },
-  dotPaginationRow: {
+  dots: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
     marginTop: 10,
   },
-  dotPill: {
+  dot: {
     height: 5,
     borderRadius: 3,
   },

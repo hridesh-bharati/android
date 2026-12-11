@@ -1,13 +1,12 @@
 // App.js
 import React, { useEffect, useRef } from 'react';
 import { StatusBar, StyleSheet, Platform, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 
 import { AuthProvider } from './src/context/AuthContext';
 import AppNavigator from './src/navigation/AppNavigator';
-import { COLORS } from './src/constants/theme';
 
 /* ============================================================
    NOTIFICATION HANDLER — Ye app ke TOP pe hona chahiye
@@ -21,7 +20,8 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export default function App() {
+function MainApp() {
+  const insets = useSafeAreaInsets();
   const notificationListener = useRef();
   const responseListener = useRef();
 
@@ -70,13 +70,11 @@ export default function App() {
     /* ============================================================
        3. NOTIFICATION LISTENERS
        ============================================================ */
-    // Jab notification foreground me aaye
     notificationListener.current =
       Notifications.addNotificationReceivedListener((notification) => {
         console.log('📩 Notification received:', notification);
       });
 
-    // Jab user notification pe tap kare
     responseListener.current =
       Notifications.addNotificationResponseReceivedListener((response) => {
         console.log('👆 Notification tapped:', response);
@@ -107,12 +105,30 @@ export default function App() {
   }, []);
 
   return (
+    <View
+      style={[
+        styles.container,
+        {
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+        },
+      ]}
+    >
+      <StatusBar
+        barStyle="dark-content"
+        backgroundColor="#ffffff"
+        translucent={false}
+      />
+      <AppNavigator />
+    </View>
+  );
+}
+
+export default function App() {
+  return (
     <SafeAreaProvider>
       <AuthProvider>
-        <View style={styles.container}>
-          <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
-          <AppNavigator />
-        </View>
+        <MainApp />
       </AuthProvider>
     </SafeAreaProvider>
   );
@@ -121,6 +137,6 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.primary,
+    backgroundColor: '#ffffff',
   },
 });

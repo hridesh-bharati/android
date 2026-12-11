@@ -1,75 +1,86 @@
 // src/components/DirectorMessage.js
 import React from 'react';
-import { StyleSheet, Text, View, Image, Platform, Linking, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View, Image, Linking, TouchableOpacity } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { COLORS } from '../constants/theme';
 
-const DIRECTOR_INFO = {
+const GREEN = '#10b981';
+const GREEN_DARK = '#059669';
+const GREEN_MID = '#34d399';
+const GREEN_SOFT = '#ecfdf5';
+const NAVY = '#0f172a';
+const BLUE = '#0284c7';
+const MUTED = '#64748b';
+
+const DIRECTOR = {
   name: 'Ajay Tiwari',
   role: 'Founder & Director, Drishtee',
-  message: 'Our objective is not just to provide computer education, but to make every student an expert in technical skills and lay the foundation for their bright future. Welcome to Drishtee Computer Centre.',
+  message:
+    'Our objective is not just to provide computer education, but to make every student an expert in technical skills and lay the foundation for their bright future. Welcome to Drishtee Computer Centre.',
   location: 'Nichlaul, Maharajganj',
   phone: '9918151032',
 };
 
 export default function DirectorMessage() {
-  const handleCall = () => Linking.openURL(`tel:${DIRECTOR_INFO.phone}`);
+  const handleCall = () => Linking.openURL(`tel:${DIRECTOR.phone}`);
 
   return (
-    <View style={styles.container}>
-      {/* Section Header */}
-      <View style={styles.sectionHeader}>
-        <View style={styles.titleRow}>
-          <View style={styles.titleIndicator} />
-          <Text style={styles.sectionTitle}>Director's Message</Text>
-        </View>
+    <View style={styles.wrap}>
+      <View style={styles.header}>
+        <View style={styles.bar} />
+        <Text style={styles.title}>Director&apos;s Message</Text>
       </View>
 
-      {/* Modern Editorial Card */}
       <View style={styles.card}>
-        {/* Left Accent Strip */}
-        <View style={styles.leftAccentBar} />
+        <View style={[styles.orb, styles.orbTop]} />
+        <View style={[styles.orb, styles.orbBottom]} />
 
-        <View style={styles.cardInner}>
-          {/* Top Row: Image & Info */}
-          <View style={styles.contentRow}>
-            <View style={styles.imageWrapper}>
-              <Image source={require('../../assets/team1.avif')} style={styles.directorImage} resizeMode="cover" />
-              <View style={styles.badgeIcon}>
-                <MaterialIcons name="verified" size={13} color="#0284c7" />
+        <View style={styles.content}>
+          <View style={styles.topRow}>
+            <View style={styles.avatarRing}>
+              <Image
+                source={require('../../assets/team1.avif')}
+                style={styles.avatar}
+                resizeMode="cover"
+              />
+              <View style={styles.verifiedDot}>
+                <MaterialIcons name="verified" size={13} color={BLUE} />
               </View>
             </View>
 
-            <View style={styles.textContainer}>
-              <Text style={styles.directorName}>{DIRECTOR_INFO.name}</Text>
-              <Text style={styles.directorRole}>{DIRECTOR_INFO.role}</Text>
-              
-              <View style={styles.quoteIconContainer}>
-                <MaterialIcons name="format-quote" size={18} color="#0284c7" style={{ opacity: 0.5 }} />
-              </View>
+            <View style={styles.headingBlock}>
+              <Text style={styles.headline}>Welcome Message from Director</Text>
+              <MaterialCommunityIcons
+                name="format-quote-open"
+                size={20}
+                color={GREEN_DARK}
+                style={{ marginTop: 2 }}
+              />
             </View>
           </View>
 
-          {/* Message Text */}
-          <Text style={styles.messageText} numberOfLines={4}>
-            {DIRECTOR_INFO.message}
+          <Text style={styles.msg} numberOfLines={3}>
+            {DIRECTOR.message}
           </Text>
 
-          {/* Footer Action Bar */}
-          <View style={styles.cardFooter}>
-            <View style={styles.footerItem}>
-              <MaterialIcons name="location-pin" size={14} color="#64748b" />
-              <Text style={styles.footerText} numberOfLines={1}>{DIRECTOR_INFO.location}</Text>
+          <View style={styles.signOffRow}>
+            <View style={styles.nameBlock}>
+              <Text style={styles.name}>{DIRECTOR.name}</Text>
+              <Text style={styles.role}>{DIRECTOR.role}</Text>
             </View>
 
-            <TouchableOpacity 
-              style={styles.callButton} 
-              activeOpacity={0.8}
-              onPress={handleCall}
-            >
+            <TouchableOpacity style={styles.callBtn} activeOpacity={0.8} onPress={handleCall}>
               <MaterialIcons name="phone" size={13} color="#ffffff" />
-              <Text style={styles.callButtonText}>Call Direct</Text>
+              <Text style={styles.callText}>Call Direct</Text>
             </TouchableOpacity>
+          </View>
+
+          <View style={styles.footer}>
+            <MaterialIcons name="location-on" size={12} color={GREEN_DARK} />
+            <Text style={styles.locText} numberOfLines={1}>
+              {DIRECTOR.location} • Drishtee Computer Centre
+            </Text>
           </View>
         </View>
       </View>
@@ -78,146 +89,76 @@ export default function DirectorMessage() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    marginVertical: 10,
-    marginBottom: 35,
-  },
-  sectionHeader: { 
-    paddingHorizontal: 16, 
-    marginTop: 10, 
-    marginBottom: 10,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  titleIndicator: {
-    width: 4,
-    height: 16,
-    backgroundColor: '#0284c7',
-    borderRadius: 2,
-  },
-  sectionTitle: { 
-    fontSize: 16, 
-    fontWeight: '800', 
-    color: COLORS.primary,
-    letterSpacing: 0.3,
-  },
+  wrap: { marginTop: 20, marginBottom: 18 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginBottom: 8, gap: 8 },
+  bar: { width: 4, height: 15, backgroundColor: GREEN_DARK, borderRadius: 2 },
+  title: { fontSize: 15.5, fontWeight: '700', color: COLORS?.primary || NAVY },
   card: {
-    marginHorizontal: 16,
-    backgroundColor: '#F8FAFC', // Ultra clean modern background tint
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    marginHorizontal: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: 20,
+    padding: 14,
+    borderWidth: 1.2,
+    borderColor: '#ffffff',
     overflow: 'hidden',
     position: 'relative',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#64748B',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.04,
-        shadowRadius: 6,
-      },
-      android: {
-        elevation: 1,
-      },
-    }),
+    elevation: 4,
+    shadowColor: GREEN_DARK,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
   },
-  leftAccentBar: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 5,
-    backgroundColor: '#0284c7',
-  },
-  cardInner: {
-    padding: 16,
-    paddingLeft: 20, // Extra space due to accent bar
-  },
-  contentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 10,
-  },
-  imageWrapper: {
+  content: { position: 'relative', zIndex: 1 },
+  orb: { position: 'absolute', borderRadius: 99, opacity: 0.45 },
+  orbTop: { top: -38, left: -30, width: 150, height: 110, backgroundColor: '#a7f3d0' },
+  orbBottom: { bottom: -32, right: -24, width: 110, height: 90, backgroundColor: GREEN_MID },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  avatarRing: {
     position: 'relative',
-  },
-  directorImage: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#E2E8F0',
-    borderWidth: 2,
-    borderColor: '#ffffff',
-  },
-  badgeIcon: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    backgroundColor: '#ffffff',
-    borderRadius: 9,
     padding: 2,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderRadius: 34,
+    backgroundColor: '#ffffff',
+    borderWidth: 2,
+    borderColor: GREEN,
   },
-  textContainer: {
-    flex: 1,
+  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: GREEN_SOFT },
+  verifiedDot: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 2,
   },
-  directorName: {
-    fontSize: 15.5,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  directorRole: {
-    fontSize: 11,
-    color: '#0284c7',
-    fontWeight: '700',
-    marginTop: 1,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  messageText: {
-    fontSize: 12,
-    color: '#475569',
-    lineHeight: 18,
-    fontStyle: 'italic',
-    marginBottom: 14,
-  },
-  cardFooter: {
+  headingBlock: { flex: 1 },
+  headline: { fontSize: 15.5, fontWeight: '800', color: NAVY, lineHeight: 20 },
+  msg: { fontSize: 12.5, lineHeight: 18, color: '#334155', marginBottom: 10 },
+  signOffRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 12,
+    gap: 10,
+    paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: 'rgba(15, 23, 42, 0.08)',
   },
-  footerItem: {
+  nameBlock: { flex: 1 },
+  name: { fontSize: 14, fontWeight: '700', color: NAVY },
+  role: { fontSize: 11, fontWeight: '600', color: MUTED, marginTop: 1 },
+  callBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    flex: 1,
-    marginRight: 10,
-  },
-  footerText: {
-    fontSize: 11,
-    color: '#64748B',
-    fontWeight: '600',
-  },
-  callButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0284c7',
-    paddingHorizontal: 12,
+    backgroundColor: GREEN_DARK,
+    paddingHorizontal: 11,
     paddingVertical: 6,
-    borderRadius: 12,
-    gap: 5,
+    borderRadius: 9,
+    gap: 4,
   },
-  callButtonText: {
-    fontSize: 11.5,
-    color: '#ffffff',
-    fontWeight: '700',
-  },
+  callText: { fontSize: 11, fontWeight: '700', color: '#ffffff' },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
+  locText: { fontSize: 10.5, fontWeight: '600', color: MUTED },
 });

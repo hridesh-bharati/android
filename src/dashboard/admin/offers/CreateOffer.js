@@ -5,9 +5,9 @@ import {
   ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform 
 } from "react-native";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
-import { db } from "../../../services/firebase"; // Adjust your firebase import path
+import { db } from "../../../services/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
-import { useAuth } from "../../../context/AuthContext"; // Adjust your auth import path
+import { useAuth } from "../../../context/AuthContext"; 
 
 const C = {
   primary: "#0284c7",

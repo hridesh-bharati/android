@@ -1,90 +1,198 @@
 // src/components/HomeOffers.js
-import React, { useEffect, useState } from "react";
-import { StyleSheet, Text, View, ScrollView, ActivityIndicator, Image } from "react-native";
+import React, { useEffect, useRef, useState, useMemo } from "react";
+import { StyleSheet, Text, View, ActivityIndicator, Animated, TouchableOpacity, Easing } from "react-native";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
-import { db } from "../../services/firebase"
+import { db } from "../../services/firebase";
 import { collection, query, orderBy, onSnapshot, limit } from "firebase/firestore";
 
-const C = {
-  primary: "#0284c7",
-  primaryLight: "#e0f2fe",
-  dark: "#071e3d",
-  white: "#ffffff",
-  border: "rgba(255, 255, 255, 0.8)",
-  gray: "#64748b",
-  bg: "#f0f6ff",
-  lightBg: "rgba(255, 255, 255, 0.85)",
+const RED = "#dc2626";
+const SKY = "#0284c7";
+const AMBER = "#d97706";
+const BLACK = "#0f172a";
+const WHITE = "#ffffff";
+const MUTED = "#475569";
+
+const GLASS_THEMES = [
+  { cardBg: "rgba(254, 249, 195, 0.72)", top: "#fde047", bottom: "#7dd3fc" },
+  { cardBg: "rgba(224, 242, 254, 0.72)", top: "#6ee7b7", bottom: "#fde047" },
+  { cardBg: "rgba(209, 250, 229, 0.72)", top: "#fde68a", bottom: "#93c5fd" },
+];
+
+const formatDate = (timestamp) => {
+  if (!timestamp?.toDate) return "Starts Soon • Drishtee";
+  try {
+    const formatted = timestamp.toDate().toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+    return `${formatted} • Drishtee`;
+  } catch {
+    return "Starts Soon • Drishtee";
+  }
 };
 
-const shadowStyle = Platform => Platform.select({
-  ios: { shadowColor: "#0ea5e9", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10 },
-  android: { elevation: 3 },
-  web: { boxShadow: '0px 4px 16px rgba(14, 165, 233, 0.06)' },
-});
+function usePulseLoop(duration = 550, minVal = 0.2, useNativeDriver = true) {
+  const anim = useRef(new Animated.Value(1)).current;
 
-export default function HomeOffers() {
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, { toValue: minVal, duration, easing: Easing.inOut(Easing.ease), useNativeDriver }),
+        Animated.timing(anim, { toValue: 1, duration, easing: Easing.inOut(Easing.ease), useNativeDriver }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim, duration, minVal, useNativeDriver]);
+
+  return anim;
+}
+
+function BlinkingLiveBadge() {
+  const opacity = usePulseLoop(550, 0.2, true);
+  return (
+    <View style={styles.liveTag}>
+      <Animated.View style={[styles.bubble, { opacity }]} />
+      <Text style={styles.liveText}>LIVE</Text>
+    </View>
+  );
+}
+
+function SequentialMarquee({ titleText, offerText }) {
+  const [trackWidth, setTrackWidth] = useState(0);
+  const [itemWidth, setItemWidth] = useState(0);
+  const [currentText, setCurrentText] = useState(titleText);
+  const translateX = useRef(new Animated.Value(0)).current;
+  const phaseRef = useRef("title");
+
+  const activeText = offerText ? currentText : titleText;
+
+  useEffect(() => {
+    if (!offerText) {
+      phaseRef.current = "title";
+      setCurrentText(titleText);
+    }
+  }, [titleText, offerText]);
+
+  useEffect(() => {
+    if (!trackWidth || !itemWidth) return;
+
+    const startX = trackWidth;
+    const endX = -itemWidth - 16;
+    const distance = Math.max(120, startX - endX);
+    const duration = Math.max(3800, distance * 22);
+
+    translateX.setValue(startX);
+
+    const anim = Animated.timing(translateX, {
+      toValue: endX,
+      duration,
+      easing: Easing.linear,
+      useNativeDriver: true,
+    });
+
+    anim.start(({ finished }) => {
+      if (!finished) return;
+      if (offerText && phaseRef.current === "title") {
+        phaseRef.current = "offer";
+        setCurrentText(offerText);
+      } else {
+        phaseRef.current = "title";
+        setCurrentText(titleText);
+      }
+    });
+
+    return () => anim.stop();
+  }, [trackWidth, itemWidth, activeText, titleText, offerText, translateX]);
+
+  return (
+    <View style={styles.marqueeViewport} onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}>
+      <Animated.View style={{ flexDirection: "row", alignItems: "center", transform: [{ translateX }] }}>
+        <Text style={styles.title} numberOfLines={1} onLayout={(e) => setItemWidth(e.nativeEvent.layout.width)}>
+          {activeText}
+        </Text>
+      </Animated.View>
+    </View>
+  );
+}
+
+function ClaimOfferLabel() {
+  const colorAnim = usePulseLoop(600, 0, false);
+  const color = colorAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [BLACK, WHITE],
+  });
+
+  return <Animated.Text style={[styles.ctaText, { color }]}>Claim Offer</Animated.Text>;
+}
+
+export default function HomeOffers({ onClaimPress }) {
   const [offers, setOffers] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const q = query(collection(db, "offers"), orderBy("createdAt", "desc"), limit(5));
-    return onSnapshot(q, s => {
-      setOffers(s.docs.map(d => ({ id: d.id, ...d.data() })));
-      setLoading(false);
-    }, () => setLoading(false));
+    return onSnapshot(
+      q,
+      (snap) => {
+        setOffers(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        setLoading(false);
+      },
+      () => setLoading(false)
+    );
   }, []);
 
-  if (loading || !offers.length) {
-    return loading ? (
+  const marqueeOfferText = useMemo(
+    () => offers.map((o) => o.caption || o.details || "").filter(Boolean).join("   •   "),
+    [offers]
+  );
+
+  if (loading) {
+    return (
       <View style={styles.center}>
-        <ActivityIndicator size="small" color={C.primary} />
+        <ActivityIndicator size="small" color={RED} />
       </View>
-    ) : null;
+    );
   }
 
-  const formatDate = (timestamp) => {
-    if (!timestamp?.toDate) return "";
-    try {
-      return timestamp.toDate().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
-    } catch {
-      return "";
-    }
-  };
+  if (!offers.length) return null;
 
   return (
-    <View style={styles.container}>
-      {/* Section Header */}
-      <View style={styles.sectionHeader}>
-        <MaterialIcons name="campaign" size={18} color={C.primary} />
-        <Text style={styles.sectionTitle}>Updates & Announcements</Text>
+    <View style={styles.wrap}>
+      <View style={styles.header}>
+        <View style={styles.bar} />
+        <MaterialIcons name="campaign" size={18} color={RED} />
+        <SequentialMarquee titleText="Updates & Announcements" offerText={marqueeOfferText} />
       </View>
 
-      {/* Offers Cards List */}
-      <View style={styles.listContainer}>
-        {offers.map(({ id, caption, details, adminPhoto, adminName, createdAt }) => {
-          const avatarUri = adminPhoto?.replace("/upload/", "/upload/w_40,f_auto,q_auto/") || `https://ui-avatars.com/api/?name=${encodeURIComponent(adminName || "Drishtee")}`;
-          
+      <View style={styles.list}>
+        {offers.map((item, index) => {
+          const { id, caption, details, createdAt } = item;
+          const theme = GLASS_THEMES[index % GLASS_THEMES.length];
+
           return (
-            <View key={id} style={styles.offerCard}>
-              <View style={styles.cardHeaderRow}>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>OFFER</Text>
+            <View key={id} style={[styles.glassCard, { backgroundColor: theme.cardBg }]}>
+              <View style={[styles.orbBase, styles.orbTop, { backgroundColor: theme.top }]} />
+              <View style={[styles.orbBase, styles.orbBottom, { backgroundColor: theme.bottom }]} />
+
+              <View style={styles.topRow}>
+                <BlinkingLiveBadge />
+                <View style={styles.dateChip}>
+                  <MaterialIcons name="local-offer" size={12} color={AMBER} />
+                  <Text style={styles.dateText}>Limited Seats</Text>
                 </View>
-                <MaterialIcons name="auto-awesome" size={16} color={C.primary} style={{ opacity: 0.5 }} />
               </View>
 
-              <Text style={styles.captionText} numberOfLines={2}>{caption}</Text>
-              
-              {details ? (
-                <Text style={styles.detailsText} numberOfLines={3}>{details}</Text>
-              ) : null}
+              <Text style={styles.caption} numberOfLines={2}>{caption}</Text>
+              {details ? <Text style={styles.details} numberOfLines={3}>{details}</Text> : null}
 
-              <View style={styles.footerRow}>
-                <View style={styles.authorRow}>
-                  <Image source={{ uri: avatarUri }} style={styles.avatar} />
-                  <Text style={styles.authorText} numberOfLines={1}>{adminName || "Drishtee"}</Text>
+              <View style={styles.bottomRow}>
+                <View style={styles.metaRow}>
+                  <MaterialIcons name="event" size={13} color={SKY} />
+                  <Text style={styles.metaText}>{formatDate(createdAt)}</Text>
                 </View>
-                <Text style={styles.dateText}>{formatDate(createdAt)}</Text>
+
+                <TouchableOpacity style={styles.ctaPill} activeOpacity={0.8} onPress={() => onClaimPress?.(item)}>
+                  <ClaimOfferLabel />
+                  <MaterialIcons name="arrow-forward" size={13} color={WHITE} />
+                </TouchableOpacity>
               </View>
             </View>
           );
@@ -95,103 +203,33 @@ export default function HomeOffers() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    marginVertical: 12,
-    paddingHorizontal: 12,
-    width: "100%",
-  },
-  center: {
-    padding: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 10,
-    paddingHorizontal: 4,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "900",
-    color: "#0f172a",
-    textTransform: "uppercase",
-  },
-  listContainer: {
-    gap: 10,
-  },
-  offerCard: {
-    backgroundColor: C.lightBg,
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1.5,
-    borderColor: C.border,
-    borderLeftWidth: 4,
-    borderLeftColor: C.primary,
-    elevation: 2,
-  },
-  cardHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  badge: {
-    backgroundColor: C.primaryLight,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#bae6fd",
-  },
-  badgeText: {
-    fontSize: 9,
-    fontWeight: "900",
-    color: C.primary,
-  },
-  captionText: {
-    fontSize: 13,
-    fontWeight: "900",
-    color: "#0f172a",
-    marginBottom: 4,
-    lineHeight: 18,
-  },
-  detailsText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: C.gray,
-    lineHeight: 16,
-    marginBottom: 10,
-  },
-  footerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderTopWidth: 1,
-    borderTopColor: "#e2e8f0",
-    paddingTop: 8,
-  },
-  authorRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  avatar: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-  },
-  authorText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#0f172a",
-  },
-  dateText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: C.gray,
-  },
+  wrap: {
+  marginVertical: 15,
+  paddingHorizontal: 14,
+  borderTopWidth: 1,
+  borderTopColor: '#fdfafa',
+},
+  center: { padding: 16, alignItems: "center" },
+  header: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },
+  bar: { width: 4, height: 16, backgroundColor: RED, borderRadius: 2 },
+  marqueeViewport: { flex: 1, overflow: "hidden" },
+  title: { fontSize: 15, fontWeight: "800", color: BLACK },
+  list: { gap: 10 },
+  glassCard: { borderRadius: 18, padding: 14, overflow: "hidden", position: "relative" },
+  orbBase: { position: "absolute", width: 125, height: 95, borderRadius: 60, opacity: 0.42 },
+  orbTop: { top: -32, left: -24 },
+  orbBottom: { bottom: -36, right: -24 },
+  topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
+  liveTag: { flexDirection: "row", alignItems: "center", backgroundColor: RED, paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 99, gap: 5 },
+  bubble: { width: 6, height: 6, borderRadius: 3, backgroundColor: WHITE },
+  liveText: { fontSize: 9.5, fontWeight: "900", color: WHITE, letterSpacing: 0.6 },
+  dateChip: { flexDirection: "row", alignItems: "center", backgroundColor: "#fef3c7", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, gap: 4 },
+  dateText: { fontSize: 10.5, fontWeight: "700", color: AMBER },
+  caption: { fontSize: 14, fontWeight: "800", color: BLACK, lineHeight: 19 },
+  details: { fontSize: 12, fontWeight: "500", color: MUTED, lineHeight: 17, marginTop: 4 },
+  bottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "rgba(15, 23, 42, 0.08)" },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  metaText: { fontSize: 11, fontWeight: "600", color: MUTED },
+  ctaPill: { flexDirection: "row", alignItems: "center", backgroundColor: SKY, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 10, gap: 4 },
+  ctaText: { fontSize: 11.5, fontWeight: "700" },
 });
