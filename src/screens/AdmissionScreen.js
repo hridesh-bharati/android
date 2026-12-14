@@ -1,5 +1,5 @@
 // src/screens/AdmissionScreen.js
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -9,253 +9,424 @@ import {
   TouchableOpacity,
   Platform,
   Image,
-  Alert,
   Modal,
   Pressable,
   ActivityIndicator,
   Switch,
+  StatusBar,
+  KeyboardAvoidingView,
 } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import * as ImagePicker from 'expo-image-picker';
-import { COLORS } from '../constants/theme';
+import Toast from 'react-native-toast-message';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../services/firebase';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { auth, db } from '../services/firebase';
+import { sendEmailNotification, otpTemplate } from '../services/emailService';
+
+const T = {
+  primary: '#0D3B8E',
+  primaryDark: '#092B68',
+  primarySoft: '#EEF4FF',
+  accent: '#F59E0B',
+  accentSoft: '#FEF3C7',
+  bg: '#F8FAFC',
+  white: '#FFFFFF',
+  inputBg: '#F1F5F9',
+  ink: '#0F172A',
+  subInk: '#64748B',
+  placeholder: '#94A3B8',
+  border: '#E2E8F0',
+  danger: '#EF4444',
+  success: '#10B981',
+  successSoft: '#ECFDF5',
+};
 
 const BRANCHES = [
   { id: 'DIIT124', name: 'DIIT124 - Main Branch' },
   { id: 'DIIT125', name: 'DIIT125 - East Branch' },
 ];
 
-const courseNames = [
-  "ADCA+",
-  "ADCA",
-  "DCA",
-  "DCAA",
-  "DTP",
-  "CDTP",
-  "CCA",
-  "CAC",
-  "CCC",
-  "O LEVEL",
-  "DBI",
-  "C",
-  "C++",
-  "Python",
-  "JavaScript",
-  "TypeScript",
-  "Tally Prime with GST"
+const COURSES = [
+  'ADCA+', 'ADCA', 'DCA', 'DCAA', 'DTP', 'CDTP', 'CCA', 'CAC',
+  'CCC', 'O LEVEL', 'DBI', 'C', 'C++', 'Python', 'JavaScript',
+  'TypeScript', 'Tally Prime with GST',
 ];
 
 const CATEGORIES = ['GEN', 'OBC', 'SC', 'ST', 'EWS'];
 const GENDERS = ['Male', 'Female', 'Other'];
+const ADDR_FIELDS = ['village', 'postOffice', 'policeStation', 'district', 'state', 'pincode'];
 
-export default function AdmissionScreen() {
-  const [formData, setFormData] = useState({
-    branch: '',
-    course: '',
-    admissionDate: new Date().toISOString().split('T')[0],
-    fullName: '',
-    fatherName: '',
-    motherName: '',
-    dob: '',
-    gender: '',
-    aadhar: '',
-    category: '',
-    qualification: '',
-    mobile: '',
-    email: '',
-    pincode: '',
-    village: '',
-    postOffice: '',
-    policeStation: '',
-    district: '',
-    state: '',
-    address: '',
-    agreed: false,
-  });
+const INITIAL_FORM = {
+  branch: '',
+  course: '',
+  admissionDate: new Date().toISOString().split('T')[0],
+  fullName: '',
+  fatherName: '',
+  motherName: '',
+  dob: '',
+  gender: '',
+  aadhar: '',
+  category: '',
+  qualification: '',
+  mobile: '',
+  email: '',
+  pincode: '',
+  village: '',
+  postOffice: '',
+  policeStation: '',
+  district: '',
+  state: '',
+  address: '',
+  agreed: false,
+};
 
+const formatAddress = (src) =>
+  `Vill: ${src.village || ''}, PO: ${src.postOffice || ''}, PS: ${src.policeStation || ''}, Dist: ${src.district || ''}, State: ${src.state || ''} - ${src.pincode || ''}`;
+
+const buildToastItem = (icon, color, bg) => ({ text1, text2 }) => (
+  <View style={[s.toastBox, { borderColor: color }]}>
+    <View style={[s.toastIconWrap, { backgroundColor: bg }]}>
+      <MaterialIcons name={icon} size={20} color={color} />
+    </View>
+    <View style={s.flex1}>
+      {text1 ? <Text style={s.toastTitle}>{text1}</Text> : null}
+      {text2 ? <Text style={s.toastSub}>{text2}</Text> : null}
+    </View>
+  </View>
+);
+
+const toastConfig = {
+  success: buildToastItem('check-circle', T.success, T.successSoft),
+  error: buildToastItem('error', T.danger, '#FEF2F2'),
+};
+
+function SectionHeader({ icon, title, rightLabel }) {
+  return (
+    <View style={s.sectionHeader}>
+      <View style={s.rowCenter}>
+        <View style={s.sectionIconBox}>
+          <MaterialIcons name={icon} size={16} color={T.primary} />
+        </View>
+        <Text style={s.sectionTitle}>{title}</Text>
+      </View>
+      {rightLabel ? (
+        <View style={s.pillBadge}>
+          <Text style={s.pillBadgeText}>{rightLabel}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function Field({ label, required, style, children }) {
+  return (
+    <View style={[s.fieldWrap, style]}>
+      <Text style={s.label}>
+        {label}
+        {required ? <Text style={s.req}> *</Text> : null}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+function InputField({ label, required, value, onChangeText, placeholder, style, ...rest }) {
+  return (
+    <Field label={label} required={required} style={style}>
+      <TextInput
+        style={[s.inputPill, rest.multiline && s.textarea]}
+        placeholder={placeholder}
+        placeholderTextColor={T.placeholder}
+        value={value}
+        onChangeText={onChangeText}
+        {...rest}
+      />
+    </Field>
+  );
+}
+
+function SelectField({ label, required, value, placeholder, icon, onPress, style }) {
+  return (
+    <Field label={label} required={required} style={style}>
+      <TouchableOpacity style={[s.inputPill, s.selectRow]} onPress={onPress} activeOpacity={0.8}>
+        <Text style={[s.selectText, !value && s.placeholderText]} numberOfLines={1}>
+          {value || placeholder}
+        </Text>
+        <MaterialIcons name={icon} size={19} color={value ? T.primary : T.subInk} />
+      </TouchableOpacity>
+    </Field>
+  );
+}
+
+function RowGroup({ children, style }) {
+  return <View style={[s.row, style]}>{children}</View>;
+}
+
+function ActionButton({ label, icon, onPress, loading, style }) {
+  return (
+    <TouchableOpacity
+      style={[s.amberBtn, style]}
+      activeOpacity={0.85}
+      onPress={onPress}
+      disabled={loading}
+    >
+      {loading ? (
+        <ActivityIndicator color={T.white} />
+      ) : (
+        <>
+          <Text style={s.amberBtnText}>{label}</Text>
+          {icon ? <MaterialIcons name={icon} size={18} color={T.white} /> : null}
+        </>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+export default function AdmissionScreen({ route }) {
+  const insets = useSafeAreaInsets();
+  const statusHeight = insets?.top || (Platform.OS === 'ios' ? 44 : StatusBar.currentHeight || 24);
+  const topOffset = statusHeight + 10;
+  const bottomPad = Math.max(insets?.bottom || 0, 16) + 64;
+
+  const [formData, setFormData] = useState(INITIAL_FORM);
+  const [generatedOtp, setGeneratedOtp] = useState('');
+  const [otpExpiry, setOtpExpiry] = useState(0);
+  const [otpInput, setOtpInput] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [emailError, setEmailError] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
   const [autoAddress, setAutoAddress] = useState(false);
   const [photoUri, setPhotoUri] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [activeDropdown, setActiveDropdown] = useState(null);
-
-  // Native Date Picker States
   const [showPicker, setShowPicker] = useState(false);
   const [pickerMode, setPickerMode] = useState('admissionDate');
   const [tempDate, setTempDate] = useState(new Date());
-
   const [loading, setLoading] = useState(false);
   const [imgLoading, setImgLoading] = useState(false);
-  const [isSubmitted, setIsSubmitted] = useState(false);
   const [submittedData, setSubmittedData] = useState(null);
 
+  useEffect(() => {
+    const prefillCourse = route?.params?.courseName;
+    if (prefillCourse && COURSES.includes(prefillCourse)) {
+      setFormData((prev) => ({ ...prev, course: prefillCourse }));
+    }
+  }, [route?.params?.courseName]);
+
+  const showToast = useCallback(
+    (type, text1, text2) => {
+      Toast.show({ type, text1, text2, position: 'top', topOffset });
+    },
+    [topOffset]
+  );
+
+  const clearOtp = () => {
+    setEmailVerified(false);
+    setOtpSent(false);
+    setGeneratedOtp('');
+    setOtpInput('');
+    setEmailError('');
+  };
+
+  const resetForm = () => {
+    setSubmittedData(null);
+    setPhotoUri(null);
+    setAutoAddress(false);
+    clearOtp();
+    setFormData(INITIAL_FORM);
+  };
+
   const updateField = (field, value) => {
+    if (field === 'email') clearOtp();
     setFormData((prev) => {
-      const updated = { ...prev, [field]: value };
-      
-      if (autoAddress && ['village', 'postOffice', 'policeStation', 'district', 'state', 'pincode'].includes(field)) {
-        const v = updated.village || '';
-        const po = updated.postOffice || '';
-        const ps = updated.policeStation || '';
-        const dist = updated.district || '';
-        const st = updated.state || '';
-        const pin = updated.pincode || '';
-        updated.address = `Vill: ${v}, PO: ${po}, PS: ${ps}, Dist: ${dist}, State: ${st} - ${pin}`;
+      const next = { ...prev, [field]: value };
+      if (autoAddress && ADDR_FIELDS.includes(field)) {
+        next.address = formatAddress(next);
       }
-      return updated;
+      return next;
     });
+  };
+
+  const handleSendEmailOtp = async () => {
+    const cleanEmail = formData.email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setEmailError('Enter a valid email address');
+      showToast('error', 'Invalid Email', 'Please enter a valid email address');
+      return;
+    }
+
+    try {
+      setOtpLoading(true);
+      setEmailError('');
+
+      const existingSnap = await getDoc(doc(db, 'admissions', cleanEmail));
+      if (existingSnap.exists()) {
+        setEmailError('Email already exists');
+        showToast('error', 'Email already exists');
+        return;
+      }
+
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const studentName = formData.fullName.trim() || 'Student';
+
+      const res = await sendEmailNotification(
+        cleanEmail,
+        'Email Verification OTP - Drishtee Computer Centre',
+        otpTemplate(studentName, code)
+      );
+
+      if (!res?.ok) {
+        showToast('error', 'OTP Failed', res?.message || 'Could not send OTP email');
+        return;
+      }
+
+      setGeneratedOtp(code);
+      setOtpExpiry(Date.now() + 2 * 60 * 1000);
+      setOtpSent(true);
+      setOtpInput('');
+      showToast('success', 'OTP Sent', `Sent to ${cleanEmail}`);
+    } catch (err) {
+      showToast('error', 'Error', err?.message || 'Could not send OTP');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = () => {
+    const cleanCode = otpInput.trim();
+    if (!cleanCode || cleanCode.length !== 6) {
+      showToast('error', 'Invalid OTP', 'Enter the 6-digit OTP');
+      return;
+    }
+    if (Date.now() > otpExpiry) {
+      showToast('error', 'OTP Expired', 'Tap RESEND to get a new OTP');
+      return;
+    }
+    if (cleanCode !== generatedOtp) {
+      showToast('error', 'Wrong OTP', 'Entered OTP does not match');
+      return;
+    }
+
+    setEmailVerified(true);
+    showToast('success', 'Verified', 'Email verified successfully');
   };
 
   const toggleAutoAddress = (val) => {
     setAutoAddress(val);
-    if (val) {
-      const { village, postOffice, policeStation, district, state, pincode } = formData;
-      const fullAddr = `Vill: ${village}, PO: ${postOffice}, PS: ${policeStation}, Dist: ${district}, State: ${state} - ${pincode}`;
-      setFormData(prev => ({ ...prev, address: fullAddr }));
-    }
-  };
-
-  const handleDateChange = (event, selectedDate) => {
-    setShowPicker(false);
-    if (selectedDate) {
-      const formattedDate = selectedDate.toISOString().split('T')[0];
-      if (pickerMode === 'admissionDate') {
-        updateField('admissionDate', formattedDate);
-      } else {
-        updateField('dob', formattedDate);
-      }
-    }
+    if (val) setFormData((prev) => ({ ...prev, address: formatAddress(prev) }));
   };
 
   const openDateChooser = (mode) => {
     setPickerMode(mode);
-    const currentVal = mode === 'admissionDate' ? formData.admissionDate : formData.dob;
-    setTempDate(currentVal ? new Date(currentVal) : new Date());
+    const current = mode === 'admissionDate' ? formData.admissionDate : formData.dob;
+    setTempDate(current ? new Date(current) : new Date());
     setShowPicker(true);
   };
 
-  // Cloudinary Upload with Progress Tracking
-  const uploadToCloudinaryWithProgress = (filePayload, previewUri) => {
-    if (previewUri) {
-      setPhotoUri(previewUri);
-    }
-    
+  const handleDateChange = (_, selectedDate) => {
+    setShowPicker(false);
+    if (selectedDate) updateField(pickerMode, selectedDate.toISOString().split('T')[0]);
+  };
+
+  const uploadToCloudinary = (filePayload, previewUri) => {
+    if (previewUri) setPhotoUri(previewUri);
     setImgLoading(true);
     setUploadProgress(0);
 
     const data = new FormData();
-
     if (Platform.OS === 'web') {
       data.append('file', filePayload);
     } else {
       const filename = previewUri.split('/').pop() || 'student_photo.jpg';
-      const match = /\.(\w+)$/.exec(filename);
-      const type = match ? `image/${match[1]}` : 'image/jpeg';
-
-      data.append('file', {
-        uri: previewUri,
-        name: filename,
-        type: type,
-      });
+      const ext = /\.(\w+)$/.exec(filename)?.[1] || 'jpeg';
+      data.append('file', { uri: previewUri, name: filename, type: `image/${ext}` });
     }
-
     data.append('upload_preset', 'hridesh99!');
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', 'https://api.cloudinary.com/v1_1/draowpiml/image/upload', true);
-
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) {
-        const percentComplete = Math.round((event.loaded / event.total) * 100);
-        setUploadProgress(percentComplete);
-      }
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) setUploadProgress(Math.round((e.loaded / e.total) * 100));
     };
-
     xhr.onload = () => {
       setImgLoading(false);
       if (xhr.status === 200) {
-        try {
-          const result = JSON.parse(xhr.responseText);
-          if (result.secure_url) {
-            setPhotoUri(result.secure_url);
-          }
-        } catch (e) {
-          console.error("JSON parse error:", e);
+        const res = JSON.parse(xhr.responseText);
+        if (res.secure_url) {
+          setPhotoUri(res.secure_url);
+          showToast('success', 'Photo uploaded');
         }
       } else {
-        Alert.alert('Upload Failed', 'Could not upload image to cloud.');
+        showToast('error', 'Upload Failed', 'Could not upload photo');
       }
     };
-
     xhr.onerror = () => {
       setImgLoading(false);
-      Alert.alert('Error', 'Image upload network failure.');
+      showToast('error', 'Network Error', 'Photo upload failed');
     };
-
     xhr.send(data);
   };
 
-  // Web File Upload Handler
   const handleFileUpload = (event) => {
-    const file = event.target.files[0];
-    if (file) {
-      if (file.size > 50 * 1024) {
-        Alert.alert('Error', 'File size must be less than 50KB');
-        return;
-      }
-      const localPreviewUrl = URL.createObjectURL(file);
-      uploadToCloudinaryWithProgress(file, localPreviewUrl);
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 50 * 1024) {
+      showToast('error', 'File Too Large', 'Photo must be under 50KB');
+      return;
     }
+    uploadToCloudinary(file, URL.createObjectURL(file));
   };
 
-  // Unified Picker: Web triggers input file, Native triggers Device Gallery
   const openPicker = async () => {
     if (Platform.OS === 'web') {
       document.getElementById('photo-upload')?.click();
-    } else {
-      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (!permissionResult.granted) {
-        Alert.alert('Permission Denied', 'Gallery access permission is required to upload photo.');
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.6,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const selectedAsset = result.assets[0];
-
-        if (selectedAsset.fileSize && selectedAsset.fileSize > 50 * 1024) {
-          Alert.alert('Error', 'File size must be less than 50KB. Please select a smaller or compressed image.');
-          return;
-        }
-
-        uploadToCloudinaryWithProgress(null, selectedAsset.uri);
-      }
+      return;
     }
+
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      showToast('error', 'Permission Denied', 'Gallery access required');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.6,
+    });
+
+    const asset = result.assets?.[0];
+    if (result.canceled || !asset) return;
+    if (asset.fileSize && asset.fileSize > 50 * 1024) {
+      showToast('error', 'File Too Large', 'Photo must be under 50KB');
+      return;
+    }
+    uploadToCloudinary(null, asset.uri);
   };
 
   const handleSubmit = async () => {
     if (!formData.fullName || !formData.email || !formData.mobile || !formData.course || !formData.branch) {
-      Alert.alert('Missing Fields', 'Please fill in all mandatory (*) fields.');
+      showToast('error', 'Missing Fields', 'Fill all mandatory (*) fields');
+      return;
+    }
+    if (!emailVerified) {
+      showToast('error', 'Email Not Verified', 'Verify your email with OTP first');
       return;
     }
     if (formData.mobile.length !== 10) {
-      Alert.alert('Invalid Mobile', 'Mobile number must be exactly 10 digits.');
+      showToast('error', 'Invalid Mobile', 'Enter a 10-digit mobile number');
       return;
     }
     if (!photoUri) {
-      Alert.alert('Photo Required', 'Please upload a student passport photograph.');
+      showToast('error', 'Photo Required', 'Upload student photograph');
       return;
     }
     if (!formData.agreed) {
-      Alert.alert('Declaration', 'Please accept the declaration checkbox.');
+      showToast('error', 'Declaration Required', 'Accept the declaration box');
       return;
     }
 
@@ -266,18 +437,17 @@ export default function AdmissionScreen() {
     try {
       const docRef = doc(db, 'admissions', emailKey);
       const existing = await getDoc(docRef);
-
       if (existing.exists()) {
-        setLoading(false);
-        Alert.alert('Error', 'An admission record with this email already exists!');
+        setEmailError('Email already exists');
+        showToast('error', 'Email already exists');
         return;
       }
 
       const finalRecord = {
         applicationId,
-        name: formData.fullName,
-        fatherName: formData.fatherName,
-        motherName: formData.motherName,
+        name: formData.fullName.trim(),
+        fatherName: formData.fatherName.trim(),
+        motherName: formData.motherName.trim(),
         course: formData.course,
         branch: formData.branch,
         admissionDate: formData.admissionDate,
@@ -288,6 +458,8 @@ export default function AdmissionScreen() {
         qualification: formData.qualification,
         mobile: formData.mobile,
         email: emailKey,
+        emailVerified: true,
+        uid: auth?.currentUser?.uid || null,
         pincode: formData.pincode,
         village: formData.village,
         post: formData.postOffice,
@@ -303,511 +475,432 @@ export default function AdmissionScreen() {
 
       await setDoc(docRef, finalRecord);
       setSubmittedData(finalRecord);
-      setIsSubmitted(true);
-      Alert.alert('Success', 'Admission application submitted successfully!');
+      showToast('success', 'Admission Submitted', `Application ID: ${applicationId}`);
     } catch (error) {
-      console.error('Admission submit error:', error);
-      Alert.alert('Submission Failed', error.message);
+      showToast('error', 'Submission Failed', error?.message || 'Try again');
     } finally {
       setLoading(false);
     }
   };
 
-  // ===================== SUCCESS / RECEIPT VIEW =====================
-  if (isSubmitted && submittedData) {
+  const dropdownOptions = useMemo(() => {
+    if (activeDropdown === 'branch') return BRANCHES.map((b) => ({ key: b.id, label: b.name, value: b.id }));
+    if (activeDropdown === 'course') return COURSES.map((c) => ({ key: c, label: c, value: c }));
+    if (activeDropdown === 'gender') return GENDERS.map((g) => ({ key: g, label: g, value: g }));
+    if (activeDropdown === 'category') return CATEGORIES.map((cat) => ({ key: cat, label: cat, value: cat }));
+    return [];
+  }, [activeDropdown]);
+
+  if (submittedData) {
+    const rows = [
+      ['Application ID', submittedData.applicationId, T.primary],
+      ['Study Center', submittedData.branch, T.ink],
+      ['Course', submittedData.course, T.accent],
+      ['Student Name', submittedData.name, T.ink],
+      ["Father's Name", submittedData.fatherName, T.ink],
+      ['Mobile', submittedData.mobile, T.ink],
+      ['Email', submittedData.email, T.success],
+      ['Status', 'PENDING APPROVAL', T.accent],
+    ];
+
     return (
-      <ScrollView style={styles.container} contentContainerStyle={{ padding: 2 }}>
-        <View style={styles.receiptBox}>
-          <View style={styles.receiptHeader}>
-            <Text style={styles.receiptMainTitle}>DRISHTEE COMPUTER CENTER</Text>
-            <Text style={styles.receiptSubTitle}>ONLINE ADMISSION SLIP - 2026</Text>
-          </View>
+      <SafeAreaView style={s.page} edges={['left', 'right', 'bottom']}>
+        <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
+        <ScrollView contentContainerStyle={[s.scrollPad, { paddingTop: statusHeight + 16, paddingBottom: bottomPad }]}>
+          <View style={s.receiptCard}>
+            <View style={s.receiptTopBanner}>
+              <View style={s.successCircle}>
+                <MaterialIcons name="verified" size={30} color={T.success} />
+              </View>
+              <Text style={s.receiptTitle}>Admission Submitted!</Text>
+              <Text style={s.receiptSub}>DRISHTEE COMPUTER CENTER • 2026-27</Text>
+            </View>
 
-          <View style={styles.receiptRow}>
-            <Text style={styles.receiptLabel}>Application ID:</Text>
-            <Text style={[styles.receiptValue, { color: COLORS.primary, fontWeight: '800' }]}>{submittedData.applicationId}</Text>
-          </View>
-          <View style={styles.receiptRow}>
-            <Text style={styles.receiptLabel}>Study Center:</Text>
-            <Text style={styles.receiptValue}>{submittedData.branch}</Text>
-          </View>
-          <View style={styles.receiptRow}>
-            <Text style={styles.receiptLabel}>Enrolled Course:</Text>
-            <Text style={[styles.receiptValue, { color: '#ef4444', fontWeight: '800' }]}>{submittedData.course}</Text>
-          </View>
-          <View style={styles.receiptRow}>
-            <Text style={styles.receiptLabel}>Student Name:</Text>
-            <Text style={styles.receiptValue}>{submittedData.name}</Text>
-          </View>
-          <View style={styles.receiptRow}>
-            <Text style={styles.receiptLabel}>Father's Name:</Text>
-            <Text style={styles.receiptValue}>{submittedData.fatherName}</Text>
-          </View>
-          <View style={styles.receiptRow}>
-            <Text style={styles.receiptLabel}>Mobile Number:</Text>
-            <Text style={styles.receiptValue}>{submittedData.mobile}</Text>
-          </View>
-          <View style={styles.receiptRow}>
-            <Text style={styles.receiptLabel}>Email Address:</Text>
-            <Text style={styles.receiptValue}>{submittedData.email}</Text>
-          </View>
-          <View style={styles.receiptRow}>
-            <Text style={styles.receiptLabel}>Application Status:</Text>
-            <Text style={[styles.receiptValue, { color: '#d97706', fontWeight: '800' }]}>PENDING APPROVAL</Text>
-          </View>
+            <View style={s.receiptBody}>
+              <Image source={{ uri: submittedData.photoUrl }} style={s.receiptPhoto} />
 
-          <View style={{ alignItems: 'center', marginTop: 20 }}>
-            <Image source={{ uri: submittedData.photoUrl }} style={{ width: 100, height: 120, borderRadius: 8, borderWidth: 2, borderColor: COLORS.primary }} />
-          </View>
+              {rows.map(([k, v, color]) => (
+                <View key={k} style={s.receiptRow}>
+                  <Text style={s.receiptKey}>{k}</Text>
+                  <Text style={[s.receiptVal, { color }]}>{v || '-'}</Text>
+                </View>
+              ))}
 
-          <TouchableOpacity 
-            style={[styles.submitBtn, { marginTop: 24 }]} 
-            onPress={() => { setIsSubmitted(false); setSubmittedData(null); setPhotoUri(null); }}
-          >
-            <Text style={styles.submitBtnText}>SUBMIT ANOTHER ADMISSION</Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+              <ActionButton
+                label="Submit Another Admission"
+                icon="arrow-forward"
+                onPress={resetForm}
+                style={{ marginTop: 18 }}
+              />
+            </View>
+          </View>
+        </ScrollView>
+        <Toast config={toastConfig} topOffset={topOffset} />
+      </SafeAreaView>
     );
   }
 
-  // ===================== FORM VIEW =====================
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: 2 }}>
-      {/* Background Glowing Orbs */}
-      <View style={styles.bgGlowOrbTopLeft} />
-      <View style={styles.bgGlowOrbBottomRight} />
-      <View style={styles.bgGlowOrbCenter} />
+    <SafeAreaView style={s.page} edges={['left', 'right', 'bottom']}>
+      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
-      {/* Streamlined Compact Header Banner */}
-      <View style={styles.headerBanner}>
-        <View style={styles.headerGlowOverlay} />
-        <View style={styles.logoBadge}>
-          <Image 
-            source={require('../../assets/logo.png')} 
-            style={styles.logoImage} 
-            resizeMode="contain" 
-          />
-        </View>
-        <Text style={styles.headerTitle}>DRISHTEE COMPUTER CENTER</Text>
-        <Text style={styles.headerSubtitle}>AN ISO 9001:2015 CERTIFIED IT INSTITUTE</Text>
-        <View style={styles.sessionBadge}>
-          <Text style={styles.sessionBadgeText}>ONLINE ADMISSION PORTAL - SESSION 2026-27</Text>
-        </View>
-      </View>
-
-      {/* Glassmorphism Form Body Container */}
-      <View style={styles.formGlassCard}>
-        <View style={styles.formBody}>
-          
-          {/* SECTION I: STUDENT PHOTOGRAPH */}
-          <View style={[styles.sectionHeaderBox, { borderLeftColor: '#0EA5E9' }]}>
-            <View style={[styles.sectionIconBox, { backgroundColor: '#0EA5E915' }]}>
-              <MaterialIcons name="image" size={16} color="#0EA5E9" />
+      <KeyboardAvoidingView style={s.flex1} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          contentContainerStyle={[s.scrollPad, { paddingTop: statusHeight + 12, paddingBottom: bottomPad }]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={s.topGreetingRow}>
+            <View style={s.flex1}>
+              <Text style={s.greetingTitle}>Admission Portal</Text>
+              <Text style={s.greetingSub}>Start your tech journey with Drishtee</Text>
             </View>
-            <Text style={styles.sectionHeaderText}>I. STUDENT PHOTOGRAPH</Text>
-            <View style={styles.sizeBadge}>
-              <Text style={styles.sizeBadgeText}>MAX 50KB</Text>
+            <View style={s.logoCircle}>
+              <Image source={require('../../assets/logo.png')} style={s.logoImg} resizeMode="contain" />
             </View>
           </View>
 
-          <View style={styles.photoUploadContainer}>
-            <TouchableOpacity 
-              style={styles.photoUploadBox} 
-              onPress={openPicker} 
-              activeOpacity={0.85}
-            >
-              {photoUri ? (
-                <>
-                  <Image source={{ uri: photoUri }} style={styles.photoPreview} />
-                  {imgLoading ? (
-                    <View style={styles.photoUploadingOverlay}>
-                      <ActivityIndicator size="small" color="#ffffff" />
-                      <Text style={styles.progressText}>Uploading... {uploadProgress}%</Text>
-                      <View style={styles.progressBarBg}>
-                        <View style={[styles.progressBarFill, { width: `${uploadProgress}%` }]} />
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={styles.photoOverlay}>
-                      <MaterialIcons name="edit" size={22} color="#ffffff" />
-                      <Text style={styles.photoOverlayText}>Change Photo</Text>
-                    </View>
-                  )}
-                </>
-              ) : (
-                <>
-                  {imgLoading ? (
-                    <View style={{ alignItems: 'center' }}>
-                      <ActivityIndicator size="large" color={COLORS.primary} />
-                      <Text style={styles.progressTextDark}>Uploading... {uploadProgress}%</Text>
-                    </View>
-                  ) : (
-                    <>
-                      <View style={styles.uploadIconContainer}>
-                        <MaterialIcons name="cloud-upload" size={42} color={COLORS.secondary} />
-                      </View>
-                      <Text style={styles.photoPlaceholderText}>Tap to upload photo</Text>
-                      <Text style={styles.photoSizeText}>JPG, PNG, GIF supported</Text>
-                    </>
-                  )}
-                </>
-              )}
+          <View style={s.heroCard}>
+            <View style={s.heroLeft}>
+              <View style={s.sessionPill}>
+                <Text style={s.sessionPillText}>SESSION 2026-27</Text>
+              </View>
+              <Text style={s.heroTitle}>Upgrade Your Skills{'\n'}Enroll Online Today</Text>
+              <Text style={s.heroSub}>DRISHTEE COMPUTER CENTER</Text>
+            </View>
+            <View style={s.heroArtCircle}>
+              <MaterialIcons name="school" size={38} color={T.white} />
+            </View>
+          </View>
+
+          <View style={s.card}>
+            <SectionHeader icon="portrait" title="Student Photograph" rightLabel="MAX 50KB" />
+            <TouchableOpacity style={s.photoRowCard} onPress={openPicker} activeOpacity={0.85}>
+              <View style={s.photoThumbWrap}>
+                {photoUri ? (
+                  <Image source={{ uri: photoUri }} style={s.photoThumb} />
+                ) : (
+                  <MaterialIcons name="person" size={30} color={T.primary} />
+                )}
+                {imgLoading && (
+                  <View style={s.photoLoaderOverlay}>
+                    <ActivityIndicator size="small" color={T.white} />
+                  </View>
+                )}
+              </View>
+
+              <View style={s.flex1}>
+                <Text style={s.photoCardTitle}>
+                  {imgLoading
+                    ? `Uploading Photo (${uploadProgress}%)...`
+                    : photoUri
+                      ? 'Photograph Uploaded'
+                      : 'Upload Passport Photo'}
+                </Text>
+                <Text style={s.photoCardSub}>
+                  {photoUri ? 'Tap to replace student photo' : 'Clear front-facing JPG/PNG under 50KB'}
+                </Text>
+              </View>
+
+              <View style={s.playActionBtn}>
+                <MaterialIcons name={photoUri ? 'edit' : 'file-upload'} size={18} color={T.primary} />
+              </View>
             </TouchableOpacity>
+
+            {Platform.OS === 'web' && (
+              <input
+                id="photo-upload"
+                type="file"
+                accept="image/*"
+                onChange={handleFileUpload}
+                style={{ display: 'none' }}
+              />
+            )}
           </View>
 
-          {Platform.OS === 'web' && (
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleFileUpload}
-              style={styles.hiddenFileInput}
-              id="photo-upload"
-            />
-          )}
-
-          {/* Notice Banner */}
-          <View style={styles.noticeAlert}>
-            <MaterialIcons name="info-outline" size={16} color="#d97706" style={{ marginRight: 6 }} />
-            <Text style={styles.noticeAlertText}>
-              PLEASE UPLOAD YOUR PHOTOGRAPH AS THE FIRST STEP OF ADMISSION
-            </Text>
-          </View>
-
-          {/* SECTION II: CENTER & COURSE SELECTION */}
-          <View style={[styles.sectionHeaderBox, { borderLeftColor: '#ef4444' }]}>
-            <View style={[styles.sectionIconBox, { backgroundColor: '#ef444415' }]}>
-              <MaterialIcons name="domain" size={16} color="#ef4444" />
-            </View>
-            <Text style={styles.sectionHeaderText}>II. CENTER & COURSE SELECTION</Text>
-          </View>
-
-          <View style={styles.row}>
-            <View style={styles.inputGroupHalf}>
-              <Text style={styles.label}>CHOOSE CENTER <Text style={styles.required}>*</Text></Text>
-              <TouchableOpacity 
-                style={styles.inputWrapper} 
+          <View style={s.card}>
+            <SectionHeader icon="menu-book" title="Center & Course" rightLabel="Required" />
+            <RowGroup>
+              <SelectField
+                label="Study Center"
+                required
+                value={formData.branch}
+                placeholder="Select Branch"
+                icon="keyboard-arrow-down"
                 onPress={() => setActiveDropdown('branch')}
-              >
-                <Text style={[styles.inputDropdownText, !formData.branch && { color: COLORS.gray }]}>
-                  {formData.branch || '-- Select Branch --'}
-                </Text>
-                <MaterialIcons name="keyboard-arrow-down" size={20} color={COLORS.gray} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.inputGroupHalf}>
-              <Text style={styles.label}>SELECT COURSE <Text style={styles.required}>*</Text></Text>
-              <TouchableOpacity 
-                style={styles.inputWrapper} 
+                style={s.half}
+              />
+              <SelectField
+                label="Select Course"
+                required
+                value={formData.course}
+                placeholder="Choose Course"
+                icon="keyboard-arrow-down"
                 onPress={() => setActiveDropdown('course')}
-              >
-                <Text style={[styles.inputDropdownText, !formData.course && { color: COLORS.gray }]} numberOfLines={1}>
-                  {formData.course || '-- Select Course --'}
-                </Text>
-                <MaterialIcons name="keyboard-arrow-down" size={20} color={COLORS.gray} />
-              </TouchableOpacity>
-            </View>
-          </View>
+                style={s.half}
+              />
+            </RowGroup>
 
-          {/* Admission Date Picker Touch */}
-          <View style={styles.inputGroupFull}>
-            <Text style={styles.label}>ADMISSION DATE <Text style={styles.required}>*</Text></Text>
-            <TouchableOpacity 
-              style={styles.inputWrapper}
+            <SelectField
+              label="Admission Date"
+              required
+              value={formData.admissionDate}
+              placeholder="YYYY-MM-DD"
+              icon="calendar-today"
               onPress={() => openDateChooser('admissionDate')}
-            >
-              <Text style={styles.inputDropdownText}>{formData.admissionDate}</Text>
-              <MaterialIcons name="calendar-today" size={18} color={COLORS.secondary} />
-            </TouchableOpacity>
-          </View>
-
-          {/* SECTION III: PERSONAL DETAILS */}
-          <View style={[styles.sectionHeaderBox, { borderLeftColor: '#8b5cf6' }]}>
-            <View style={[styles.sectionIconBox, { backgroundColor: '#8b5cf615' }]}>
-              <MaterialIcons name="person-outline" size={16} color="#8b5cf6" />
-            </View>
-            <Text style={styles.sectionHeaderText}>III. PERSONAL DETAILS</Text>
-          </View>
-
-          <View style={styles.inputGroupFull}>
-            <Text style={styles.label}>STUDENT FULL NAME <Text style={styles.required}>*</Text></Text>
-            <TextInput
-              style={styles.inputStandard}
-              placeholder="Enter student full name"
-              placeholderTextColor={COLORS.gray}
-              value={formData.fullName}
-              onChangeText={(val) => updateField('fullName', val)}
+              style={s.noSpace}
             />
           </View>
 
-          <View style={styles.row}>
-            <View style={styles.inputGroupHalf}>
-              <Text style={styles.label}>FATHER'S NAME <Text style={styles.required}>*</Text></Text>
-              <TextInput
-                style={styles.inputStandard}
+          <View style={s.card}>
+            <SectionHeader icon="person-outline" title="Personal Details" />
+            <InputField
+              label="Student Full Name"
+              required
+              placeholder="Enter student full name"
+              value={formData.fullName}
+              onChangeText={(v) => updateField('fullName', v)}
+            />
+
+            <RowGroup>
+              <InputField
+                label="Father's Name"
+                required
                 placeholder="Father's name"
-                placeholderTextColor={COLORS.gray}
                 value={formData.fatherName}
-                onChangeText={(val) => updateField('fatherName', val)}
+                onChangeText={(v) => updateField('fatherName', v)}
+                style={s.half}
               />
-            </View>
-            <View style={styles.inputGroupHalf}>
-              <Text style={styles.label}>MOTHER'S NAME <Text style={styles.required}>*</Text></Text>
-              <TextInput
-                style={styles.inputStandard}
+              <InputField
+                label="Mother's Name"
+                required
                 placeholder="Mother's name"
-                placeholderTextColor={COLORS.gray}
                 value={formData.motherName}
-                onChangeText={(val) => updateField('motherName', val)}
+                onChangeText={(v) => updateField('motherName', v)}
+                style={s.half}
               />
-            </View>
-          </View>
+            </RowGroup>
 
-          <View style={styles.row}>
-            {/* DOB Picker Touch */}
-            <View style={styles.inputGroupHalf}>
-              <Text style={styles.label}>DATE OF BIRTH <Text style={styles.required}>*</Text></Text>
-              <TouchableOpacity 
-                style={styles.inputWrapper}
+            <RowGroup>
+              <SelectField
+                label="Date of Birth"
+                required
+                value={formData.dob}
+                placeholder="YYYY-MM-DD"
+                icon="event"
                 onPress={() => openDateChooser('dob')}
-              >
-                <Text style={[styles.inputDropdownText, !formData.dob && { color: COLORS.gray }]}>
-                  {formData.dob || 'YYYY-MM-DD'}
-                </Text>
-                <MaterialIcons name="event" size={18} color={COLORS.gray} />
-              </TouchableOpacity>
-            </View>
-            
-            <View style={styles.inputGroupHalf}>
-              <Text style={styles.label}>GENDER <Text style={styles.required}>*</Text></Text>
-              <TouchableOpacity 
-                style={styles.inputWrapper} 
+                style={s.half}
+              />
+              <SelectField
+                label="Gender"
+                required
+                value={formData.gender}
+                placeholder="Select"
+                icon="keyboard-arrow-down"
                 onPress={() => setActiveDropdown('gender')}
-              >
-                <Text style={[styles.inputDropdownText, !formData.gender && { color: COLORS.gray }]}>
-                  {formData.gender || 'Select Gender'}
-                </Text>
-                <MaterialIcons name="keyboard-arrow-down" size={20} color={COLORS.gray} />
-              </TouchableOpacity>
-            </View>
-          </View>
+                style={s.half}
+              />
+            </RowGroup>
 
-          <View style={styles.inputGroupFull}>
-            <Text style={styles.label}>AADHAR NUMBER (OPTIONAL)</Text>
-            <TextInput
-              style={styles.inputStandard}
-              placeholder="Enter 12 digit number"
-              placeholderTextColor={COLORS.gray}
+            <RowGroup>
+              <SelectField
+                label="Category"
+                required
+                value={formData.category}
+                placeholder="Select"
+                icon="keyboard-arrow-down"
+                onPress={() => setActiveDropdown('category')}
+                style={s.half}
+              />
+              <InputField
+                label="Qualification"
+                required
+                placeholder="e.g. 12th, BA"
+                value={formData.qualification}
+                onChangeText={(v) => updateField('qualification', v)}
+                style={s.half}
+              />
+            </RowGroup>
+
+            <InputField
+              label="Aadhaar Number (Optional)"
+              placeholder="12-digit Aadhaar number"
               keyboardType="numeric"
               maxLength={12}
               value={formData.aadhar}
-              onChangeText={(val) => updateField('aadhar', val)}
+              onChangeText={(v) => updateField('aadhar', v)}
+              style={s.noSpace}
             />
           </View>
 
-          <View style={styles.row}>
-            <View style={styles.inputGroupHalf}>
-              <Text style={styles.label}>CATEGORY <Text style={styles.required}>*</Text></Text>
-              <TouchableOpacity 
-                style={styles.inputWrapper} 
-                onPress={() => setActiveDropdown('category')}
-              >
-                <Text style={[styles.inputDropdownText, !formData.category && { color: COLORS.gray }]}>
-                  {formData.category || 'Select Category'}
-                </Text>
-                <MaterialIcons name="keyboard-arrow-down" size={20} color={COLORS.gray} />
-              </TouchableOpacity>
-            </View>
+          <View style={s.card}>
+            <SectionHeader icon="verified-user" title="Contact & Verification" />
+            <InputField
+              label="Mobile Number"
+              required
+              placeholder="10-digit mobile number"
+              keyboardType="phone-pad"
+              maxLength={10}
+              value={formData.mobile}
+              onChangeText={(v) => updateField('mobile', v)}
+            />
 
-            <View style={styles.inputGroupHalf}>
-              <Text style={styles.label}>HIGHEST QUALIFICATION <Text style={styles.required}>*</Text></Text>
-              <TextInput
-                style={styles.inputStandard}
-                placeholder="e.g. 10th, 12th, Graduate"
-                placeholderTextColor={COLORS.gray}
-                value={formData.qualification}
-                onChangeText={(val) => updateField('qualification', val)}
-              />
-            </View>
-          </View>
-
-          {/* SECTION IV: CONTACT INFORMATION */}
-          <View style={[styles.sectionHeaderBox, { borderLeftColor: '#10b981' }]}>
-            <View style={[styles.sectionIconBox, { backgroundColor: '#10b98115' }]}>
-              <MaterialIcons name="phone" size={16} color="#10b981" />
-            </View>
-            <Text style={styles.sectionHeaderText}>IV. CONTACT INFORMATION</Text>
-          </View>
-
-          <View style={styles.row}>
-            <View style={styles.inputGroupHalf}>
-              <Text style={styles.label}>MOBILE NUMBER <Text style={styles.required}>*</Text></Text>
-              <View style={styles.inputWrapper}>
-                <MaterialIcons name="phone-iphone" size={16} color={COLORS.secondary} style={{ marginRight: 6 }} />
+            <Field label="Email Address & OTP Verification" required style={s.noSpace}>
+              <View style={s.rowGap8}>
                 <TextInput
-                  style={styles.input}
-                  placeholder="10 Digit Mobile No."
-                  placeholderTextColor={COLORS.gray}
-                  keyboardType="phone-pad"
-                  maxLength={10}
-                  value={formData.mobile}
-                  onChangeText={(val) => updateField('mobile', val)}
-                />
-              </View>
-            </View>
-            <View style={styles.inputGroupHalf}>
-              <Text style={styles.label}>EMAIL ADDRESS <Text style={styles.required}>*</Text></Text>
-              <View style={styles.inputWrapper}>
-                <MaterialIcons name="email" size={16} color={COLORS.secondary} style={{ marginRight: 6 }} />
-                <TextInput
-                  style={styles.input}
-                  placeholder="example@mail.com"
-                  placeholderTextColor={COLORS.gray}
+                  style={[s.inputPill, s.flex1, emailError && s.inputErr]}
+                  placeholder="student@email.com"
+                  placeholderTextColor={T.placeholder}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   value={formData.email}
-                  onChangeText={(val) => updateField('email', val)}
+                  onChangeText={(v) => updateField('email', v)}
                 />
+                <TouchableOpacity
+                  style={[s.otpPillBtn, { backgroundColor: emailVerified ? T.success : T.primary }]}
+                  onPress={handleSendEmailOtp}
+                  disabled={otpLoading || emailVerified}
+                >
+                  {otpLoading ? (
+                    <ActivityIndicator size="small" color={T.white} />
+                  ) : (
+                    <Text style={s.otpBtnText}>
+                      {emailVerified ? 'Verified ✓' : otpSent ? 'Resend' : 'Send OTP'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
               </View>
-            </View>
+
+              {emailError ? (
+                <View style={s.inlineErrRow}>
+                  <MaterialIcons name="info" size={14} color={T.danger} />
+                  <Text style={s.inlineErrText}>{emailError}</Text>
+                </View>
+              ) : null}
+
+              {otpSent && !emailVerified && (
+                <View style={s.verifyBox}>
+                  <TextInput
+                    style={[s.inputPill, s.flex1, s.otpInputBox]}
+                    placeholder="Enter 6-digit OTP"
+                    placeholderTextColor={T.placeholder}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    value={otpInput}
+                    onChangeText={setOtpInput}
+                  />
+                  <TouchableOpacity style={s.verifyPillBtn} onPress={handleVerifyOtp}>
+                    <Text style={s.otpBtnText}>Verify</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </Field>
           </View>
 
-          {/* SECTION V: ADDRESS DETAILS */}
-          <View style={[styles.sectionHeaderBox, { borderLeftColor: '#f59e0b' }]}>
-            <View style={[styles.sectionIconBox, { backgroundColor: '#f59e0b15' }]}>
-              <MaterialIcons name="location-on" size={16} color="#f59e0b" />
-            </View>
-            <Text style={styles.sectionHeaderText}>V. ADDRESS DETAILS</Text>
-          </View>
-
-          <View style={styles.row}>
-            <View style={styles.inputGroupThirdSmall}>
-              <Text style={styles.label}>PINCODE <Text style={styles.required}>*</Text></Text>
-              <TextInput
-                style={styles.inputStandard}
-                placeholder="Pincode"
-                placeholderTextColor={COLORS.gray}
+          <View style={s.card}>
+            <SectionHeader icon="location-on" title="Residential Address" />
+            <RowGroup>
+              <InputField
+                label="Pincode"
+                required
+                placeholder="6-digit"
                 keyboardType="numeric"
                 maxLength={6}
                 value={formData.pincode}
-                onChangeText={(val) => updateField('pincode', val)}
+                onChangeText={(v) => updateField('pincode', v)}
+                style={s.pinCol}
               />
-            </View>
-            <View style={styles.inputGroupWide}>
-              <Text style={styles.label}>VILLAGE/TOWN <Text style={styles.required}>*</Text></Text>
-              <TextInput
-                style={styles.inputStandard}
-                placeholder="Village/Town name"
-                placeholderTextColor={COLORS.gray}
-                value={formData.village}
-                onChangeText={(val) => updateField('village', val)}
-              />
-            </View>
-          </View>
-
-          <View style={styles.row}>
-            <View style={styles.inputGroupThird}>
-              <Text style={styles.label}>POST OFFICE <Text style={styles.required}>*</Text></Text>
-              <TextInput
-                style={styles.inputStandard}
-                placeholder="Post Office"
-                placeholderTextColor={COLORS.gray}
+              <InputField
+                label="Post Office"
+                required
+                placeholder="Post office"
                 value={formData.postOffice}
-                onChangeText={(val) => updateField('postOffice', val)}
+                onChangeText={(v) => updateField('postOffice', v)}
+                style={s.flex1}
               />
-            </View>
-            <View style={styles.inputGroupThird}>
-              <Text style={styles.label}>POLICE STATION <Text style={styles.required}>*</Text></Text>
-              <TextInput
-                style={styles.inputStandard}
-                placeholder="Police Station"
-                placeholderTextColor={COLORS.gray}
+            </RowGroup>
+
+            <InputField
+              label="Village / Town"
+              required
+              placeholder="Enter village, mohalla, or town"
+              value={formData.village}
+              onChangeText={(v) => updateField('village', v)}
+            />
+
+            <RowGroup>
+              <InputField
+                label="Police Station"
+                required
+                placeholder="Police station"
                 value={formData.policeStation}
-                onChangeText={(val) => updateField('policeStation', val)}
+                onChangeText={(v) => updateField('policeStation', v)}
+                style={s.half}
               />
-            </View>
-            <View style={styles.inputGroupThird}>
-              <Text style={styles.label}>DISTRICT <Text style={styles.required}>*</Text></Text>
-              <TextInput
-                style={styles.inputStandard}
+              <InputField
+                label="District"
+                required
                 placeholder="District"
-                placeholderTextColor={COLORS.gray}
                 value={formData.district}
-                onChangeText={(val) => updateField('district', val)}
+                onChangeText={(v) => updateField('district', v)}
+                style={s.half}
+              />
+            </RowGroup>
+
+            <InputField
+              label="State"
+              required
+              placeholder="State"
+              value={formData.state}
+              onChangeText={(v) => updateField('state', v)}
+            />
+
+            <View style={s.autoAddrBar}>
+              <View style={s.rowCenter}>
+                <MaterialIcons name="auto-fix-high" size={16} color={T.primary} />
+                <Text style={s.autoAddrText}>Auto-generate full address</Text>
+              </View>
+              <Switch
+                trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                thumbColor={autoAddress ? T.primary : T.white}
+                onValueChange={toggleAutoAddress}
+                value={autoAddress}
               />
             </View>
-          </View>
 
-          <View style={styles.inputGroupFull}>
-            <Text style={styles.label}>STATE <Text style={styles.required}>*</Text></Text>
-            <TextInput
-              style={styles.inputStandard}
-              placeholder="State"
-              placeholderTextColor={COLORS.gray}
-              value={formData.state}
-              onChangeText={(val) => updateField('state', val)}
-            />
-          </View>
-
-          {/* AUTO ADDRESS TOGGLE SWITCH */}
-          <View style={styles.toggleRow}>
-            <Text style={styles.labelToggle}>Auto Complete Address from fields</Text>
-            <Switch
-              trackColor={{ false: '#cbd5e1', true: '#bae6fd' }}
-              thumbColor={autoAddress ? COLORS.primary : '#f4f3f4'}
-              onValueChange={toggleAutoAddress}
-              value={autoAddress}
-            />
-          </View>
-
-          <View style={styles.inputGroupFull}>
-            <Text style={styles.label}>FULL PERMANENT ADDRESS</Text>
-            <TextInput
-              style={styles.textArea}
-              placeholder="Type complete address..."
-              placeholderTextColor={COLORS.gray}
+            <InputField
+              label="Permanent Address"
+              placeholder="Complete residential address..."
               multiline
               numberOfLines={3}
               value={formData.address}
-              onChangeText={(val) => updateField('address', val)}
+              onChangeText={(v) => updateField('address', v)}
+              style={s.noSpace}
             />
           </View>
 
-          {/* Declaration Checkbox */}
-          <TouchableOpacity 
-            style={styles.declarationBox} 
-            activeOpacity={0.9}
-            onPress={() => setFormData(prev => ({ ...prev, agreed: !prev.agreed }))}
+          <TouchableOpacity
+            style={s.agreeCard}
+            activeOpacity={0.85}
+            onPress={() => setFormData((prev) => ({ ...prev, agreed: !prev.agreed }))}
           >
-            <View style={[styles.checkbox, formData.agreed && styles.checkboxChecked]}>
-              {formData.agreed && <MaterialIcons name="check" size={14} color="#ffffff" />}
+            <View style={[s.checkBox, formData.agreed && s.checkBoxActive]}>
+              {formData.agreed && <MaterialIcons name="check" size={14} color={T.white} />}
             </View>
-            <Text style={styles.declarationText}>
-              I hereby declare that all provided details are correct and I will abide by the rules of the center.
+            <Text style={s.agreeText}>
+              I confirm that all details provided above are accurate and I agree to follow the rules of Drishtee Computer Center.
             </Text>
           </TouchableOpacity>
 
-          {/* Submit Button */}
-          <TouchableOpacity 
-            style={styles.submitBtn} 
-            activeOpacity={0.85}
+          <ActionButton
+            label="Submit Admission"
+            icon="arrow-forward"
             onPress={handleSubmit}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color="#ffffff" />
-            ) : (
-              <>
-                <MaterialIcons name="check-circle" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                <Text style={styles.submitBtnText}>FINALIZE ADMISSION</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
+            loading={loading}
+          />
+        </ScrollView>
+      </KeyboardAvoidingView>
 
-      {/* NATIVE DATETIME PICKER MODAL */}
       {showPicker && (
         <DateTimePicker
           value={tempDate}
@@ -817,216 +910,377 @@ export default function AdmissionScreen() {
         />
       )}
 
-      {/* MODAL PICKER FOR SELECT DROPDOWNS */}
       <Modal
-        transparent={true}
+        transparent
         visible={activeDropdown !== null}
         animationType="fade"
         onRequestClose={() => setActiveDropdown(null)}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setActiveDropdown(null)}>
-          <View style={styles.dropdownModalContent}>
-            <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>
+        <Pressable style={s.modalBackdrop} onPress={() => setActiveDropdown(null)}>
+          <View style={s.sheetCard}>
+            <View style={s.sheetHandle} />
+            <Text style={s.sheetTitle}>
               Select {activeDropdown ? activeDropdown.toUpperCase() : ''}
             </Text>
-
-            <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
-              {activeDropdown === 'branch' && BRANCHES.map(b => (
-                <TouchableOpacity 
-                  key={b.id} 
-                  style={styles.dropdownOption}
-                  onPress={() => { updateField('branch', b.id); setActiveDropdown(null); }}
-                >
-                  <Text style={styles.dropdownOptionText}>{b.name}</Text>
-                </TouchableOpacity>
-              ))}
-
-              {activeDropdown === 'course' && courseNames.map(c => (
-                <TouchableOpacity 
-                  key={c} 
-                  style={styles.dropdownOption}
-                  onPress={() => { updateField('course', c); setActiveDropdown(null); }}
-                >
-                  <Text style={styles.dropdownOptionText}>{c}</Text>
-                </TouchableOpacity>
-              ))}
-
-              {activeDropdown === 'gender' && GENDERS.map(g => (
-                <TouchableOpacity 
-                  key={g} 
-                  style={styles.dropdownOption}
-                  onPress={() => { updateField('gender', g); setActiveDropdown(null); }}
-                >
-                  <Text style={styles.dropdownOptionText}>{g}</Text>
-                </TouchableOpacity>
-              ))}
-
-              {activeDropdown === 'category' && CATEGORIES.map(cat => (
-                <TouchableOpacity 
-                  key={cat} 
-                  style={styles.dropdownOption}
-                  onPress={() => { updateField('category', cat); setActiveDropdown(null); }}
-                >
-                  <Text style={styles.dropdownOptionText}>{cat}</Text>
-                </TouchableOpacity>
-              ))}
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {dropdownOptions.map((opt) => {
+                const selected = formData[activeDropdown] === opt.value;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    style={[s.sheetItem, selected && s.sheetItemActive]}
+                    onPress={() => {
+                      updateField(activeDropdown, opt.value);
+                      setActiveDropdown(null);
+                    }}
+                  >
+                    <Text style={[s.sheetItemText, selected && s.sheetItemTextActive]}>
+                      {opt.label}
+                    </Text>
+                    <MaterialIcons
+                      name={selected ? 'check-circle' : 'chevron-right'}
+                      size={20}
+                      color={selected ? T.primary : T.subInk}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
             </ScrollView>
-
-            <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setActiveDropdown(null)}>
-              <Text style={styles.modalCancelText}>Cancel</Text>
-            </TouchableOpacity>
           </View>
         </Pressable>
       </Modal>
-    </ScrollView>
+
+      <Toast config={toastConfig} topOffset={topOffset} />
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F0F6FF', position: 'relative' },
-  
-  // Background Glowing Orbs
-  bgGlowOrbTopLeft: {
-    position: "absolute",
-    top: -80,
-    left: -70,
-    width: 320,
-    height: 320,
-    borderRadius: 160,
-    backgroundColor: "#38BDF8",
-    opacity: 0.35,
-    transform: [{ scale: 1.5 }]
-  },
-  bgGlowOrbBottomRight: {
-    position: "absolute",
-    bottom: -80,
-    right: -70,
-    width: 350,
-    height: 350,
-    borderRadius: 175,
-    backgroundColor: "#34D399",
-    opacity: 0.3,
-  },
-  bgGlowOrbCenter: {
-    position: "absolute",
-    top: "40%",
-    left: "20%",
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: "#C084FC",
-    opacity: 0.22,
-  },
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: T.bg },
+  scrollPad: { paddingHorizontal: 16 },
+  flex1: { flex: 1 },
+  half: { flex: 1 },
+  pinCol: { width: '38%' },
+  noSpace: { marginBottom: 0 },
+  row: { flexDirection: 'row', gap: 10 },
+  rowCenter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowGap8: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 
-  // Streamlined Compact Header Banner
-  headerBanner: { 
-    backgroundColor: '#0284C7',
-    paddingVertical: 16, 
-    paddingHorizontal: 4, 
-    alignItems: 'center', 
-    borderBottomLeftRadius: 22, 
-    borderBottomRightRadius: 22, 
-    position: 'relative', 
+  topGreetingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  greetingTitle: { fontSize: 22, fontWeight: '800', color: T.ink, letterSpacing: -0.3 },
+  greetingSub: { fontSize: 12.5, color: T.subInk, marginTop: 2, fontWeight: '500' },
+  logoCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: T.border,
+    alignItems: 'center',
+    justifyContent: 'center',
     overflow: 'hidden',
-    elevation: 8,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
-    borderBottomWidth: 3,
-    borderBottomColor: '#38BDF8',
   },
-  headerGlowOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(56, 189, 248, 0.25)' },
-  logoBadge: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#ffffff', justifyContent: 'center', alignItems: 'center', marginBottom: 6, borderWidth: 2, borderColor: 'rgba(255, 255, 255, 0.9)', elevation: 4 },
-  logoImage: { width: '80%', height: '80%' },
-  headerTitle: { color: '#ffffff', fontSize: 15, fontWeight: '900', textAlign: 'center', letterSpacing: 0.5 },
-  headerSubtitle: { color: '#E0F2FE', fontSize: 8, fontWeight: '700', marginTop: 2, textAlign: 'center', letterSpacing: 0.5 },
-  sessionBadge: { marginTop: 6, backgroundColor: 'rgba(2, 132, 199, 0.6)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.3)' },
-  sessionBadgeText: { color: '#ffffff', fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
+  logoImg: { width: 32, height: 32 },
 
-  // Photo Upload Container
-  sizeBadge: { backgroundColor: '#fef3c7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: '#fde68a', marginLeft: 'auto' },
-  sizeBadgeText: { fontSize: 7, fontWeight: '800', color: '#92400e' },
-  photoUploadContainer: { marginVertical: 10 },
-  photoUploadBox: { width: '100%', height: 150, borderRadius: 12, backgroundColor: '#f8fafc', justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: '#cbd5e1', borderStyle: 'dashed', overflow: 'hidden', position: 'relative' },
-  photoPreview: { width: '100%', height: '100%', resizeMode: 'cover' },
-  photoOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
-  photoOverlayText: { color: '#ffffff', fontSize: 11, fontWeight: '700', marginTop: 4 },
-  photoUploadingOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
-  progressText: { color: '#ffffff', fontSize: 12, fontWeight: '700', marginTop: 6 },
-  progressTextDark: { color: COLORS.primary, fontSize: 12, fontWeight: '700', marginTop: 6 },
-  progressBarBg: { width: '80%', height: 6, backgroundColor: '#cbd5e1', borderRadius: 3, marginTop: 8, overflow: 'hidden' },
-  progressBarFill: { height: '100%', backgroundColor: '#10b981' },
-  uploadIconContainer: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#f0f9ff', justifyContent: 'center', alignItems: 'center', marginBottom: 6, borderWidth: 1, borderColor: '#bae6fd' },
-  photoPlaceholderText: { fontSize: 12, fontWeight: '700', color: '#475569', marginTop: 4 },
-  photoSizeText: { fontSize: 9, color: '#94a3b8', marginTop: 2 },
-  hiddenFileInput: { display: 'none' },
-
-  noticeAlert: { backgroundColor: '#fef3c7', marginTop: 6, marginBottom: 14, padding: 8, borderRadius: 10, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#fde68a' },
-  noticeAlertText: { color: '#92400e', fontSize: 8, fontWeight: '800', flex: 1 },
-
-  // Glassmorphism Form Card Wrapper
-  formGlassCard: {
-    marginHorizontal: 2,
-    marginTop: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.82)',
+  heroCard: {
+    backgroundColor: T.primary,
     borderRadius: 20,
-    borderWidth: 2.5,
-    borderColor: '#FFFFFF',
-    elevation: 10,
-    shadowColor: "#0EA5E9",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
+    padding: 18,
+    marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  heroLeft: { flex: 1 },
+  sessionPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: T.accent,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    marginBottom: 8,
+  },
+  sessionPillText: { fontSize: 10, fontWeight: '800', color: T.white, letterSpacing: 0.5 },
+  heroTitle: { fontSize: 18, fontWeight: '800', color: T.white, lineHeight: 24 },
+  heroSub: { fontSize: 11, fontWeight: '700', color: '#BFDBFE', marginTop: 6, letterSpacing: 0.4 },
+  heroArtCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  card: {
+    backgroundColor: T.white,
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  sectionIconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: T.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionTitle: { fontSize: 14, fontWeight: '700', color: T.ink },
+  pillBadge: {
+    backgroundColor: T.primarySoft,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  pillBadgeText: { fontSize: 10, fontWeight: '700', color: T.primary },
+
+  photoRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: T.inputBg,
+    borderRadius: 14,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  photoThumbWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: T.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
     overflow: 'hidden',
   },
-  formBody: { padding: 10 },
+  photoThumb: { width: '100%', height: '100%' },
+  photoLoaderOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15,23,42,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoCardTitle: { fontSize: 13.5, fontWeight: '700', color: T.ink },
+  photoCardSub: { fontSize: 11.5, color: T.subInk, marginTop: 2 },
+  playActionBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: T.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
-  sectionHeaderBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255, 255, 255, 0.95)', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, marginTop: 16, marginBottom: 12, borderLeftWidth: 4, borderWidth: 1, borderColor: '#e2e8f0' },
-  sectionIconBox: { width: 24, height: 24, borderRadius: 6, justifyContent: 'center', alignItems: 'center', marginRight: 8 },
-  sectionHeaderText: { color: COLORS.primary, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
+  fieldWrap: { marginBottom: 11 },
+  label: { fontSize: 12, fontWeight: '600', color: T.ink, marginBottom: 5 },
+  req: { color: T.danger, fontWeight: '700' },
+  inputPill: {
+    minHeight: 44,
+    backgroundColor: T.inputBg,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    fontSize: 13.5,
+    color: T.ink,
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  textarea: { minHeight: 76, textAlignVertical: 'top', paddingTop: 10 },
+  selectRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  selectText: { fontSize: 13.5, color: T.ink, fontWeight: '500', flex: 1, marginRight: 6 },
+  placeholderText: { color: T.placeholder, fontWeight: '400' },
 
-  row: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
-  inputGroupHalf: { width: '48%' },
-  inputGroupThird: { width: '31%' },
-  inputGroupThirdSmall: { width: '28%' },
-  inputGroupWide: { width: '69%' },
-  inputGroupFull: { marginBottom: 12 },
-  label: { fontSize: 8.5, fontWeight: '800', color: '#475569', marginBottom: 5, letterSpacing: 0.3 },
-  required: { color: '#ef4444' },
+  otpPillBtn: {
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  otpBtnText: { color: T.white, fontSize: 12.5, fontWeight: '700' },
+  inputErr: { borderColor: T.danger },
+  inlineErrRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 5 },
+  inlineErrText: { color: T.danger, fontSize: 11.5, fontWeight: '500' },
+  verifyBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  otpInputBox: { letterSpacing: 3, fontWeight: '700' },
+  verifyPillBtn: {
+    height: 44,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    backgroundColor: T.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
-  inputWrapper: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255, 255, 255, 0.95)', borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 8, height: 42, justifyContent: 'space-between' },
-  input: { flex: 1, fontSize: 11, color: '#1e293b', paddingVertical: 0, fontWeight: '600' },
-  inputDropdownText: { fontSize: 11, color: '#1e293b', flex: 1, fontWeight: '600' },
-  inputStandard: { backgroundColor: 'rgba(255, 255, 255, 0.95)', borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 8, height: 42, fontSize: 11, color: '#1e293b', fontWeight: '600' },
-  textArea: { backgroundColor: 'rgba(255, 255, 255, 0.95)', borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 8, paddingTop: 8, fontSize: 11, color: '#1e293b', height: 75, textAlignVertical: 'top', fontWeight: '600' },
+  autoAddrBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: T.primarySoft,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 11,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+  },
+  autoAddrText: { fontSize: 12.5, fontWeight: '600', color: T.primaryDark },
 
-  toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'rgba(240, 249, 255, 0.9)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#bae6fd', marginBottom: 12 },
-  labelToggle: { fontSize: 9, fontWeight: '800', color: '#0284c7' },
+  agreeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: T.white,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  checkBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: T.subInk,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkBoxActive: { backgroundColor: T.primary, borderColor: T.primary },
+  agreeText: { flex: 1, fontSize: 12, color: T.subInk, lineHeight: 17 },
 
-  declarationBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fef3c7', padding: 12, borderRadius: 10, marginTop: 10, marginBottom: 14, borderWidth: 1, borderColor: '#fde68a' },
-  checkbox: { width: 16, height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: COLORS.secondary, justifyContent: 'center', alignItems: 'center', marginRight: 10, backgroundColor: '#ffffff' },
-  checkboxChecked: { backgroundColor: COLORS.secondary },
-  declarationText: { fontSize: 8.5, color: '#92400e', fontWeight: '800', flex: 1, lineHeight: 13 },
+  amberBtn: {
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: T.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  amberBtnText: { color: T.white, fontSize: 14.5, fontWeight: '800' },
 
-  submitBtn: { backgroundColor: COLORS.primary, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 14, borderRadius: 12, marginBottom: 8, elevation: 6, shadowColor: COLORS.primary, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.3, shadowRadius: 10 },
-  submitBtnText: { color: '#ffffff', fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  receiptCard: {
+    backgroundColor: T.white,
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  receiptTopBanner: {
+    backgroundColor: T.primary,
+    padding: 20,
+    alignItems: 'center',
+  },
+  successCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: T.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  receiptTitle: { fontSize: 19, fontWeight: '800', color: T.white },
+  receiptSub: { fontSize: 11, fontWeight: '700', color: '#BFDBFE', marginTop: 4 },
+  receiptBody: { padding: 16 },
+  receiptPhoto: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    alignSelf: 'center',
+    marginBottom: 14,
+    borderWidth: 2,
+    borderColor: T.border,
+  },
+  receiptRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: T.border,
+  },
+  receiptKey: { fontSize: 12.5, color: T.subInk, fontWeight: '500' },
+  receiptVal: { fontSize: 13, fontWeight: '700' },
 
-  receiptBox: { backgroundColor: '#ffffff', borderRadius: 20, padding: 20, borderWidth: 1, borderColor: '#cbd5e1', elevation: 4 },
-  receiptHeader: { alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#e2e8f0', paddingBottom: 16, marginBottom: 16 },
-  receiptMainTitle: { fontSize: 18, fontWeight: '900', color: COLORS.primary, textAlign: 'center' },
-  receiptSubTitle: { fontSize: 11, fontWeight: '700', color: '#64748b', marginTop: 4 },
-  receiptRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  receiptLabel: { fontSize: 12, fontWeight: '700', color: '#475569' },
-  receiptValue: { fontSize: 12, fontWeight: '600', color: '#1e293b', textAlign: 'right' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.45)',
+    justifyContent: 'flex-end',
+  },
+  sheetCard: {
+    backgroundColor: T.white,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 24,
+    maxHeight: '65%',
+  },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: T.border,
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  sheetTitle: { fontSize: 14, fontWeight: '800', color: T.ink, marginBottom: 10 },
+  sheetItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: T.border,
+  },
+  sheetItemActive: { backgroundColor: T.primarySoft },
+  sheetItemText: { fontSize: 14, color: T.ink, fontWeight: '500' },
+  sheetItemTextActive: { color: T.primary, fontWeight: '700' },
 
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  dropdownModalContent: { backgroundColor: '#ffffff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '60%', elevation: 10 },
-  modalHandle: { width: 40, height: 4, backgroundColor: '#cbd5e1', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
-  modalTitle: { fontSize: 16, fontWeight: '800', color: '#1e293b', marginBottom: 16, textAlign: 'center' },
-  dropdownOption: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  dropdownOptionText: { fontSize: 14, fontWeight: '600', color: '#334155' },
-  modalCancelBtn: { marginTop: 12, paddingVertical: 14, borderRadius: 12, backgroundColor: '#f1f5f9', alignItems: 'center' },
-  modalCancelText: { fontSize: 14, fontWeight: '700', color: '#64748b' },
+  toastBox: {
+    width: '92%',
+    backgroundColor: T.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderLeftWidth: 4,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  toastSuccess: { borderLeftColor: T.success },
+  toastError: { borderLeftColor: T.danger },
+  toastIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toastTitle: { fontSize: 13, fontWeight: '700', color: T.ink },
+  toastSub: { fontSize: 11.5, color: T.subInk, marginTop: 1 },
 });

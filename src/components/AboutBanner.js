@@ -17,7 +17,7 @@ export default function AboutBanner() {
   const navigation = useNavigation();
 
   const handleKnowMore = () => {
-    navigation.navigate('About');
+    navigation.navigate('AboutScreen');
   };
 
   return (

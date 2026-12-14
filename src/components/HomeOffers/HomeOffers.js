@@ -13,9 +13,9 @@ const WHITE = "#ffffff";
 const MUTED = "#475569";
 
 const GLASS_THEMES = [
-  { cardBg: "rgba(254, 249, 195, 0.72)", top: "#fde047", bottom: "#7dd3fc" },
-  { cardBg: "rgba(224, 242, 254, 0.72)", top: "#6ee7b7", bottom: "#fde047" },
-  { cardBg: "rgba(209, 250, 229, 0.72)", top: "#fde68a", bottom: "#93c5fd" },
+  { cardBg: "rgba(239, 246, 255, 0.85)", top: "#93c5fd", bottom: "#7dd3fc" },
+  { cardBg: "rgba(224, 242, 254, 0.85)", top: "#60a5fa", bottom: "#bae6fd" },
+  { cardBg: "rgba(240, 249, 255, 0.88)", top: "#7dd3fc", bottom: "#bfdbfe" },
 ];
 
 const formatDate = (timestamp) => {
@@ -168,7 +168,7 @@ export default function HomeOffers({ onClaimPress }) {
           const theme = GLASS_THEMES[index % GLASS_THEMES.length];
 
           return (
-            <View key={id} style={[styles.glassCard, { backgroundColor: theme.cardBg }]}>
+            <View key={item.id} style={[styles.glassCard, { backgroundColor: theme.cardBg }]}>
               <View style={[styles.orbBase, styles.orbTop, { backgroundColor: theme.top }]} />
               <View style={[styles.orbBase, styles.orbBottom, { backgroundColor: theme.bottom }]} />
 
@@ -204,21 +204,29 @@ export default function HomeOffers({ onClaimPress }) {
 
 const styles = StyleSheet.create({
   wrap: {
-  marginVertical: 15,
-  paddingHorizontal: 14,
-  borderTopWidth: 1,
-  borderTopColor: '#fdfafa',
-},
+    marginVertical: 24,
+    paddingHorizontal: 14,
+  },
   center: { padding: 16, alignItems: "center" },
   header: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },
   bar: { width: 4, height: 16, backgroundColor: RED, borderRadius: 2 },
   marqueeViewport: { flex: 1, overflow: "hidden" },
   title: { fontSize: 15, fontWeight: "800", color: BLACK },
   list: { gap: 10 },
-  glassCard: { borderRadius: 18, padding: 14, overflow: "hidden", position: "relative" },
-  orbBase: { position: "absolute", width: 125, height: 95, borderRadius: 60, opacity: 0.42 },
-  orbTop: { top: -32, left: -24 },
-  orbBottom: { bottom: -36, right: -24 },
+  glassCard: {
+    borderRadius: 18,
+    padding: 14,
+    overflow: "hidden",
+    position: "relative",
+    shadowColor: "#1d4ed8",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  orbBase: { position: "absolute", width: 120, height: 90, borderRadius: 60, opacity: 0.28 },
+  orbTop: { top: -30, left: -22 },
+  orbBottom: { bottom: -34, right: -22 },
   topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
   liveTag: { flexDirection: "row", alignItems: "center", backgroundColor: RED, paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 99, gap: 5 },
   bubble: { width: 6, height: 6, borderRadius: 3, backgroundColor: WHITE },
@@ -227,7 +235,7 @@ const styles = StyleSheet.create({
   dateText: { fontSize: 10.5, fontWeight: "700", color: AMBER },
   caption: { fontSize: 14, fontWeight: "800", color: BLACK, lineHeight: 19 },
   details: { fontSize: 12, fontWeight: "500", color: MUTED, lineHeight: 17, marginTop: 4 },
-  bottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "rgba(15, 23, 42, 0.08)" },
+  bottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "rgba(15, 23, 42, 0.06)" },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   metaText: { fontSize: 11, fontWeight: "600", color: MUTED },
   ctaPill: { flexDirection: "row", alignItems: "center", backgroundColor: SKY, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 10, gap: 4 },

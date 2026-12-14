@@ -21,23 +21,35 @@
         "android.permission.NOTIFICATIONS",
         "android.permission.VIBRATE",
         "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
       ]
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.drishteeindia.drishteeapp"
+      "bundleIdentifier": "com.drishteeindia.drishteeapp",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Allow camera access for video calls.",
+        "NSMicrophoneUsageDescription": "Allow microphone access for voice and video calls.",
+        "NSPhotoLibraryUsageDescription": "The app accesses your photos to let you upload student admission picture and chat photos."
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "expo-dev-client",
       "@react-native-community/datetimepicker",
       "expo-sharing",
       [
         "expo-image-picker",
         {
-          "photosPermission": "The app accesses your photos to let you upload student admission picture."
+          "photosPermission": "The app accesses your photos to let you upload student admission picture and chat photos."
         }
       ],
       "expo-image",
@@ -51,10 +63,12 @@
       ],
       "expo-font",
       "@react-native-google-signin/google-signin",
-      "expo-status-bar"
+      "expo-status-bar",
+      "@config-plugins/react-native-webrtc"
     ],
     "extra": {
       "apiUrl": "https://drishteeindia.com",
+      "googleWebClientId": "55289745043-h6lr4tbh5o6llgcnvm1knd0bb0l6nr2j.apps.googleusercontent.com",
       "eas": {
         "projectId": "1d02f023-aeb9-47cd-9ad7-41f4f14cf552"
       }

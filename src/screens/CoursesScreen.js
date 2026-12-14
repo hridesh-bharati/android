@@ -1,5 +1,5 @@
 // src/screens/CoursesScreen.js
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -14,258 +14,162 @@ import {
   TouchableOpacity,
   ScrollView,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
-const { width, height } = Dimensions.get('window');
+const { height } = Dimensions.get('window');
+const GRADIENT = ['#0284c7', '#2563eb', '#4f46e5'];
 
-const COURSES_DATA = [
-  {
-    id: '0',
-    name: 'ADCA+',
-    description: 'Advanced Diploma in Computer Applications+ - An elite 18-month program including Advanced Web Development and Python',
-    duration: '18 Months',
-    level: 'Diploma',
-    icon: 'computer',
-    color: '#3b82f6',
-    category: 'computer',
-  },
-  {
-    id: '1',
-    name: 'ADCA',
-    description: 'Advanced Diploma in Computer Applications - Comprehensive 15-month computer course covering essential software and IT skills',
-    duration: '15 Months',
-    level: 'Diploma',
-    icon: 'desktop-windows',
-    color: '#8b5cf6',
-    category: 'computer',
-  },
-  {
-    id: '2',
-    name: 'DCA',
-    description: 'Diploma in Computer Applications',
-    duration: '12 Months',
-    level: 'Diploma',
-    icon: 'storage',
-    color: '#10b981',
-    category: 'diploma',
-  },
-  {
-    id: '3',
-    name: 'DCAA',
-    description: 'Diploma in Computer Applications & Accountancy',
-    duration: '6 Months',
-    level: 'Diploma',
-    icon: 'calculate',
-    color: '#f59e0b',
-    category: 'diploma',
-  },
-  {
-    id: '13',
-    name: 'DTP',
-    description: 'Diploma in Desktop Publishing',
-    duration: '6 Months',
-    level: 'Diploma',
-    icon: 'palette',
-    color: '#ef4444',
-    category: 'diploma',
-  },
-  {
-    id: '26',
-    name: 'CDTP',
-    description: 'Certificate in Desktop Publishing',
-    duration: '3 Months',
-    level: 'Certificate',
-    icon: 'brush',
-    color: '#06b6d4',
-    category: 'certification',
-  },
-  {
-    id: '5',
-    name: 'CCA',
-    description: 'Certificate in Computer',
-    duration: '3 Months',
-    level: 'Certificate',
-    icon: 'laptop',
-    color: '#f97316',
-    category: 'certification',
-  },
-  {
-    id: '6',
-    name: 'CAC',
-    description: 'Certificate in Accounting Course',
-    duration: '3 Months',
-    level: 'Certificate',
-    icon: 'receipt-long',
-    color: '#ec4899',
-    category: 'certification',
-  },
-  {
-    id: '14',
-    name: 'CCC',
-    description: 'Course on Computer Concepts',
-    duration: '3 Months',
-    level: 'Certificate',
-    icon: 'verified',
-    color: '#14b8a6',
-    category: 'nielit',
-  },
-  {
-    id: '15',
-    name: 'O LEVEL',
-    description: 'NIELIT O Level - IT foundation course equivalent to foundation level',
-    duration: '12 Months',
-    level: 'Advanced',
-    icon: 'school',
-    color: '#6366f1',
-    category: 'advanced',
-  },
-  {
-    id: '16',
-    name: 'DBI',
-    description: 'Diploma in Information Technology & Business Intelligence',
-    duration: '6 Months',
-    level: 'Diploma',
-    icon: 'insights',
-    color: '#3b82f6',
-    category: 'diploma',
-  },
-  {
-    id: '17',
-    name: 'C',
-    description: 'Certificate in C Programming',
-    duration: '2 Months',
-    level: 'Certificate',
-    icon: 'code',
-    color: '#8b5cf6',
-    category: 'programming',
-  },
-  {
-    id: '18',
-    name: 'C++',
-    description: 'Object-Oriented Programming with C++',
-    duration: '3 Months',
-    level: 'Certificate',
-    icon: 'terminal',
-    color: '#10b981',
-    category: 'programming',
-  },
-  {
-    id: '19',
-    name: 'Python',
-    description: 'Professional Python Programming',
-    duration: '4 Months',
-    level: 'Certificate',
-    icon: 'data-object',
-    color: '#f59e0b',
-    category: 'programming',
-  },
-  {
-    id: '20',
-    name: 'JavaScript',
-    description: 'Modern JavaScript (ES6+)',
-    duration: '3 Months',
-    level: 'Certificate',
-    icon: 'javascript',
-    color: '#ef4444',
-    category: 'programming',
-  },
-  {
-    id: '21',
-    name: 'TypeScript',
-    description: 'Mastering TypeScript - Adding Type Safety to JavaScript for large-scale applications',
-    duration: '2 Months',
-    level: 'Certificate',
-    icon: 'code',
-    color: '#06b6d4',
-    category: 'programming',
-  },
+const CATEGORIES = [
+  { id: 'all', label: 'All Courses', short: 'All', icon: 'apps', color: '#2563eb' },
+  { id: 'computer', label: 'Computer (ADCA/+)', short: 'ADCA/+', icon: 'computer', color: '#4f46e5' },
+  { id: 'diploma', label: 'Diploma', short: 'Diplomas', icon: 'school', color: '#059669' },
+  { id: 'certification', label: 'Certificate', short: 'Certs', icon: 'verified', color: '#d97706' },
+  { id: 'nielit', label: 'NIELIT', short: 'NIELIT', icon: 'domain', color: '#0d9488' },
+  { id: 'programming', label: 'Programming', short: 'Coding', icon: 'code', color: '#7c3aed' },
+  { id: 'advanced', label: 'Advanced', short: 'Advanced', icon: 'stars', color: '#0284c7' },
 ];
 
-const CATEGORIES_DATA = [
-  { id: 'all', label: 'All Courses', icon: 'apps', color: '#3b82f6' },
-  { id: 'computer', label: 'Computer (ADCA/+)', icon: 'computer', color: '#8b5cf6' },
-  { id: 'diploma', label: 'Diploma', icon: 'school', color: '#10b981' },
-  { id: 'certification', label: 'Certificate', icon: 'verified', color: '#f59e0b' },
-  { id: 'nielit', label: 'NIELIT', icon: 'domain', color: '#ef4444' },
-  { id: 'programming', label: 'Programming', icon: 'code', color: '#06b6d4' },
-  { id: 'advanced', label: 'Advanced', icon: 'stars', color: '#6366f1' },
+const COURSES = [
+  { id: '0', name: 'ADCA+', description: 'Advanced Diploma in Computer Applications+ — 18-month program covering Web Development and Python.', duration: '18 Months', level: 'Diploma', icon: 'computer', color: '#2563eb', category: 'computer' },
+  { id: '1', name: 'ADCA', description: 'Advanced Diploma in Computer Applications — 15-month essential software and IT skills course.', duration: '15 Months', level: 'Diploma', icon: 'desktop-windows', color: '#4f46e5', category: 'computer' },
+  { id: '2', name: 'DCA', description: 'Diploma in Computer Applications for office and foundational computing.', duration: '12 Months', level: 'Diploma', icon: 'storage', color: '#059669', category: 'diploma' },
+  { id: '3', name: 'DCAA', description: 'Diploma in Computer Applications & Accountancy.', duration: '6 Months', level: 'Diploma', icon: 'calculate', color: '#d97706', category: 'diploma' },
+  { id: '13', name: 'DTP', description: 'Diploma in Desktop Publishing and print layout design.', duration: '6 Months', level: 'Diploma', icon: 'palette', color: '#e11d48', category: 'diploma' },
+  { id: '26', name: 'CDTP', description: 'Certificate in Desktop Publishing.', duration: '3 Months', level: 'Certificate', icon: 'brush', color: '#0891b2', category: 'certification' },
+  { id: '5', name: 'CCA', description: 'Certificate in Computer fundamentals and daily tools.', duration: '3 Months', level: 'Certificate', icon: 'laptop', color: '#ea580c', category: 'certification' },
+  { id: '6', name: 'CAC', description: 'Certificate in Accounting Course.', duration: '3 Months', level: 'Certificate', icon: 'receipt-long', color: '#db2777', category: 'certification' },
+  { id: '14', name: 'CCC', description: 'Course on Computer Concepts.', duration: '3 Months', level: 'Certificate', icon: 'verified', color: '#0d9488', category: 'nielit' },
+  { id: '15', name: 'O LEVEL', description: 'NIELIT O Level — IT foundation program.', duration: '12 Months', level: 'Advanced', icon: 'school', color: '#4f46e5', category: 'advanced' },
+  { id: '16', name: 'DBI', description: 'Diploma in Information Technology & Business Intelligence.', duration: '6 Months', level: 'Diploma', icon: 'insights', color: '#2563eb', category: 'diploma' },
+  { id: '17', name: 'C', description: 'Certificate in C Programming.', duration: '2 Months', level: 'Certificate', icon: 'code', color: '#7c3aed', category: 'programming' },
+  { id: '18', name: 'C++', description: 'Object-Oriented Programming with C++.', duration: '3 Months', level: 'Certificate', icon: 'terminal', color: '#059669', category: 'programming' },
+  { id: '19', name: 'Python', description: 'Professional Python Programming.', duration: '4 Months', level: 'Certificate', icon: 'data-object', color: '#d97706', category: 'programming' },
+  { id: '20', name: 'JavaScript', description: 'Modern JavaScript (ES6+) for interactive apps.', duration: '3 Months', level: 'Certificate', icon: 'javascript', color: '#dc2626', category: 'programming' },
+  { id: '21', name: 'TypeScript', description: 'Type-safe JavaScript for scalable applications.', duration: '2 Months', level: 'Certificate', icon: 'code', color: '#0284c7', category: 'programming' },
 ];
+
+const CHART_CATS = CATEGORIES.filter((c) => ['diploma', 'programming', 'certification', 'computer'].includes(c.id));
+
+const IconBox = ({ name, color, size = 22, boxSize = 44, radius = 14 }) => (
+  <View style={[styles.center, { width: boxSize, height: boxSize, borderRadius: radius, backgroundColor: `${color}16` }]}>
+    <MaterialIcons name={name} size={size} color={color} />
+  </View>
+);
 
 export default function CoursesScreen({ navigation }) {
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isSearchVisible, setIsSearchVisible] = useState(false);
-  const [bottomSheetVisible, setBottomSheetVisible] = useState(false);
+  const [category, setCategory] = useState('all');
+  const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const searchAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(height)).current;
+  const sheetAnim = useRef(new Animated.Value(height)).current;
+
+  const counts = useMemo(() => {
+    const map = { all: COURSES.length };
+    for (const c of COURSES) map[c.category] = (map[c.category] || 0) + 1;
+    return map;
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return COURSES.filter(
+      (c) => (category === 'all' || c.category === category) &&
+        (!q || c.name.toLowerCase().includes(q) || c.description.toLowerCase().includes(q))
+    );
+  }, [category, query]);
+
+  const activeCat = CATEGORIES.find((c) => c.id === category) || CATEGORIES[0];
+  const viewPct = Math.round((filtered.length / COURSES.length) * 100);
 
   const toggleSearch = () => {
-    if (isSearchVisible) {
-      Animated.timing(searchAnim, { toValue: 0, duration: 200, useNativeDriver: false }).start(() => setIsSearchVisible(false));
+    const next = !searchOpen;
+    if (next) {
+      setSearchOpen(true);
+      Animated.timing(searchAnim, { toValue: 1, duration: 180, useNativeDriver: false }).start();
     } else {
-      setIsSearchVisible(true);
-      Animated.timing(searchAnim, { toValue: 1, duration: 200, useNativeDriver: false }).start();
+      setQuery('');
+      Animated.timing(searchAnim, { toValue: 0, duration: 180, useNativeDriver: false }).start(() => setSearchOpen(false));
     }
   };
 
-  const openBottomSheet = () => {
-    setBottomSheetVisible(true);
-    Animated.spring(slideAnim, { toValue: 0, damping: 22, stiffness: 180, useNativeDriver: true }).start();
+  const openSheet = () => {
+    setSheetOpen(true);
+    Animated.spring(sheetAnim, { toValue: 0, damping: 22, stiffness: 190, useNativeDriver: true }).start();
   };
 
-  const closeBottomSheet = () => {
-    Animated.timing(slideAnim, { toValue: height, duration: 250, useNativeDriver: true }).start(() => setBottomSheetVisible(false));
+  const closeSheet = () => {
+    Animated.timing(sheetAnim, { toValue: height, duration: 220, useNativeDriver: true }).start(() => setSheetOpen(false));
   };
 
-  const filteredCourses = COURSES_DATA.filter(course => {
-    const matchesCategory = selectedCategory === 'all' || course.category === selectedCategory;
-    const matchesSearch = course.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      course.description.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
-  });
-
-  const getCategoryCount = (categoryId) => {
-    if (categoryId === 'all') return COURSES_DATA.length;
-    return COURSES_DATA.filter(c => c.category === categoryId).length;
-  };
-
-  const handleEnrollPress = (course) => {
-    navigation.navigate('Admission', { courseName: course.name, courseId: course.id });
-  };
-
-  const CourseCard = ({ course }) => (
+  const renderCourse = ({ item }) => (
     <View style={styles.courseCard}>
-      <View style={styles.cardLeft}>
-        <View style={[styles.iconContainer, { backgroundColor: `${course.color}15` }]}>
-          <MaterialIcons name={course.icon} size={26} color={course.color} />
-        </View>
-      </View>
+      <IconBox name={item.icon} color={item.color} size={24} boxSize={48} radius={15} />
       <View style={styles.flex1}>
-        <View style={styles.rowBetween}>
-          <Text numberOfLines={1} style={styles.courseName}>{course.name}</Text>
-          <View style={styles.durationBadge}>
-            <MaterialIcons name="schedule" size={12} color="#0284c7" />
-            <Text style={styles.durationText}>{course.duration}</Text>
+        <View style={styles.between}>
+          <Text numberOfLines={1} style={styles.courseTitle}>{item.name}</Text>
+          <View style={[styles.row, styles.pill, { backgroundColor: '#eff6ff' }]}>
+            <MaterialIcons name="schedule" size={12} color="#2563eb" />
+            <Text style={styles.durationText}>{item.duration}</Text>
           </View>
         </View>
-        
-        <Text numberOfLines={2} style={styles.courseDescription}>
-          {course.description}
-        </Text>
-        
-        <View style={styles.rowBetween}>
-          <View style={[styles.levelBadge, { backgroundColor: `${course.color}15` }]}>
-            <Text style={[styles.levelText, { color: course.color }]}>{course.level}</Text>
-          </View>
-          <TouchableOpacity 
-            style={[styles.enrollBtn, { backgroundColor: course.color }]} 
-            onPress={() => handleEnrollPress(course)}
+        <Text numberOfLines={2} style={styles.courseDesc}>{item.description}</Text>
+        <View style={styles.between}>
+          <Text style={[styles.levelPill, { color: item.color, backgroundColor: `${item.color}14` }]}>
+            {item.level}
+          </Text>
+          <TouchableOpacity
+            style={[styles.row, styles.enrollBtn, { backgroundColor: item.color }]}
+            onPress={() => navigation.navigate('Admission', { courseName: item.name, courseId: item.id })}
             activeOpacity={0.85}
           >
-            <Text style={styles.enrollBtnText}>Enroll Now</Text>
-            <MaterialIcons name="arrow-forward" size={14} color="#ffffff" />
+            <Text style={styles.enrollText}>Enroll</Text>
+            <MaterialIcons name="arrow-forward" size={14} color="#fff" />
           </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  );
+
+  const OverviewCard = () => (
+    <View style={styles.catalogBox}>
+      <View style={styles.between}>
+        <View>
+          <Text style={styles.catalogTitle}>Course Catalog</Text>
+          <Text style={styles.catalogSub}>{activeCat.label} • {filtered.length} of {COURSES.length}</Text>
+        </View>
+        <View style={styles.row}>
+          {category !== 'all' && (
+            <TouchableOpacity onPress={() => setCategory('all')} style={styles.resetChip}>
+              <Text style={styles.resetText}>Reset</Text>
+            </TouchableOpacity>
+          )}
+          <View style={styles.pctChip}><Text style={styles.pctText}>{viewPct}%</Text></View>
+        </View>
+      </View>
+
+      <View style={[styles.row, styles.catalogInner]}>
+        <View style={[styles.center, styles.ring]}>
+          <Text style={styles.ringNum}>{filtered.length}</Text>
+          <Text style={styles.ringSub}>Courses</Text>
+        </View>
+        <View style={[styles.flex1, { gap: 7 }]}>
+          {CHART_CATS.map((cat) => {
+            const count = counts[cat.id] || 0;
+            const pct = Math.max(12, Math.round((count / COURSES.length) * 100));
+            return (
+              <View key={cat.id} style={{ gap: 3 }}>
+                <View style={styles.between}>
+                  <Text style={styles.barName}>{cat.short}</Text>
+                  <Text style={styles.barCount}>{count}</Text>
+                </View>
+                <View style={styles.barTrack}>
+                  <View style={[styles.barFill, { width: `${pct}%`, backgroundColor: cat.color }]} />
+                </View>
+              </View>
+            );
+          })}
         </View>
       </View>
     </View>
@@ -273,136 +177,106 @@ export default function CoursesScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      {/* Background Water Ambient Blobs for Glassmorphism Design */}
-      <View style={styles.waterBlobTop} />
-      <View style={styles.waterBlobBottom} />
+      <LinearGradient colors={GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.topGradient}>
+        <View style={[styles.between, { paddingHorizontal: 16 }]}>
+          <View style={[styles.row, styles.flex1, { gap: 10 }]}>
+            <View style={[styles.center, styles.brandBox]}>
+              <MaterialIcons name="school" size={20} color="#fff" />
+            </View>
+            <View>
+              <Text style={styles.headerTitle}>All Computer Courses</Text>
+              <Text style={styles.headerSub}>Drishtee Computer Centre</Text>
+            </View>
+          </View>
+          <View style={[styles.row, { gap: 8 }]}>
+            <TouchableOpacity onPress={toggleSearch} style={[styles.center, styles.glassBtn]} activeOpacity={0.75}>
+              <MaterialIcons name={searchOpen ? 'close' : 'search'} size={20} color="#fff" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={openSheet} style={[styles.center, styles.glassBtn]} activeOpacity={0.75}>
+              <MaterialIcons name="tune" size={20} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        </View>
 
-      {/* Modern Glassmorphic Top Bar */}
-      <View style={styles.topBar}>
-        <View style={styles.topBarLeft}>
-          <View style={styles.brandIconWrapper}>
-            <MaterialIcons name="school" size={20} color="#0284c7" />
-          </View>
-          <View>
-            <Text style={styles.topBarTitle}>All Computer Courses</Text>
-            <Text style={styles.topBarSubtitle}>Drishtee Computer Centre</Text>
-          </View>
-        </View>
-        <View style={styles.topBarActions}>
-          <TouchableOpacity activeOpacity={0.7} onPress={toggleSearch} style={styles.topBarIconBtn}>
-            <MaterialIcons name={isSearchVisible ? "close" : "search"} size={20} color="#0f172a" />
-          </TouchableOpacity>
-          <TouchableOpacity activeOpacity={0.8} onPress={openBottomSheet} style={styles.topBarFilterBtn}>
-            <MaterialIcons name="tune" size={20} color="#0284c7" />
-          </TouchableOpacity>
-        </View>
+        {searchOpen && (
+          <Animated.View
+            style={{
+              opacity: searchAnim,
+              maxHeight: searchAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 52] }),
+              overflow: 'hidden',
+              paddingHorizontal: 16,
+              paddingTop: 10,
+            }}
+          >
+            <View style={[styles.row, styles.searchBox]}>
+              <MaterialIcons name="search" size={18} color="#64748b" />
+              <TextInput
+                autoFocus
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search course or skill..."
+                placeholderTextColor="#94a3b8"
+                style={styles.searchInput}
+              />
+              {!!query && (
+                <TouchableOpacity onPress={() => setQuery('')}>
+                  <MaterialIcons name="cancel" size={18} color="#64748b" />
+                </TouchableOpacity>
+              )}
+            </View>
+          </Animated.View>
+        )}
+      </LinearGradient>
+
+      <View style={styles.curvedBody}>
+        <FlatList
+          data={filtered}
+          renderItem={renderCourse}
+          keyExtractor={(item) => item.id}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={OverviewCard}
+          ListEmptyComponent={
+            <View style={[styles.center, { paddingVertical: 56 }]}>
+              <MaterialIcons name="search-off" size={52} color="#94a3b8" />
+              <Text style={styles.emptyTitle}>No Courses Found</Text>
+              <Text style={styles.emptySub}>Try another keyword or category filter</Text>
+            </View>
+          }
+        />
       </View>
 
-      {/* Expandable Search Input Drawer */}
-      {isSearchVisible && (
-        <Animated.View 
-          style={[
-            styles.searchContainer, 
-            {
-              opacity: searchAnim,
-              maxHeight: searchAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 65] }),
-            }
-          ]}
-        >
-          <View style={styles.searchGlassContainer}>
-            <MaterialIcons name="search" size={18} color="#64748b" />
-            <TextInput 
-              autoFocus={true} 
-              onChangeText={setSearchQuery} 
-              placeholder="Search by course name or keyword..." 
-              placeholderTextColor="#94a3b8" 
-              style={styles.searchInput} 
-              value={searchQuery}
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <MaterialIcons name="cancel" size={18} color="#64748b" />
-              </TouchableOpacity>
-            )}
-          </View>
-        </Animated.View>
-      )}
-
-      {/* Course List */}
-      <FlatList 
-        data={filteredCourses} 
-        renderItem={({ item }) => <CourseCard course={item} />}
-        keyExtractor={item => item.id}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.coursesList}
-        ListHeaderComponent={
-          <View style={styles.categoryLabelContainer}>
-            <View style={styles.activeCategoryPill}>
-              <Text style={styles.categoryLabel}>
-                {CATEGORIES_DATA.find(c => c.id === selectedCategory)?.label || 'All Courses'}
-              </Text>
-            </View>
-            <Text style={styles.categoryCount}>{filteredCourses.length} results found</Text>
-          </View>
-        }
-        ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <MaterialIcons name="search-off" size={64} color="#94a3b8" />
-            <Text style={styles.emptyTitle}>No Courses Found</Text>
-            <Text style={styles.emptySubtitle}>Try adjusting your search query or category filter</Text>
-          </View>
-        }
-      />
-
-      {/* Bottom Sheet Offcanvas Modal */}
-      <Modal animationType="fade" onRequestClose={closeBottomSheet} transparent={true} visible={bottomSheetVisible} statusBarTranslucent>
-        <View style={styles.sheetOverlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={closeBottomSheet} />
-          <Animated.View style={[styles.bottomSheet, { transform: [{ translateY: slideAnim }] }]}>
-            <View style={styles.dragHandleContainer}>
-              <View style={styles.dragHandle} />
-            </View>
-
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetMainTitle}>Select Course Category</Text>
-              <TouchableOpacity activeOpacity={0.7} onPress={closeBottomSheet} style={styles.sheetCloseBtn}>
+      <Modal animationType="fade" transparent visible={sheetOpen} onRequestClose={closeSheet} statusBarTranslucent>
+        <View style={styles.overlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeSheet} />
+          <Animated.View style={[styles.sheet, { transform: [{ translateY: sheetAnim }] }]}>
+            <View style={styles.handle} />
+            <View style={[styles.between, styles.sheetHead]}>
+              <Text style={styles.sheetTitle}>Select Course Category</Text>
+              <TouchableOpacity onPress={closeSheet} style={[styles.center, styles.closeBtn]}>
                 <MaterialIcons name="close" size={18} color="#64748b" />
               </TouchableOpacity>
             </View>
-
-            <ScrollView style={styles.sheetBody} showsVerticalScrollIndicator={false}>
-              {CATEGORIES_DATA.map((category) => {
-                const count = getCategoryCount(category.id);
-                const isActive = selectedCategory === category.id;
-
+            <ScrollView style={{ paddingHorizontal: 14, paddingTop: 10 }} showsVerticalScrollIndicator={false}>
+              {CATEGORIES.map((cat) => {
+                const active = category === cat.id;
                 return (
-                  <TouchableOpacity 
-                    key={category.id} 
-                    onPress={() => {
-                      setSelectedCategory(category.id);
-                      closeBottomSheet();
-                    }} 
-                    style={[styles.sheetItem, isActive && styles.sheetItemActive]}
+                  <TouchableOpacity
+                    key={cat.id}
+                    onPress={() => { setCategory(cat.id); closeSheet(); }}
+                    style={[styles.row, styles.sheetRow, active && styles.sheetRowActive]}
                     activeOpacity={0.8}
                   >
-                    <View style={[styles.iconContainerSm, { backgroundColor: isActive ? '#0284c7' : `${category.color}15` }]}>
-                      <MaterialIcons name={category.icon} size={20} color={isActive ? '#ffffff' : category.color} />
+                    <IconBox name={cat.icon} color={active ? '#fff' : cat.color} size={20} boxSize={38} radius={13} />
+                    <View style={[styles.flex1, { marginLeft: 12 }]}>
+                      <Text style={[styles.sheetLabel, active && { color: '#2563eb' }]}>{cat.label}</Text>
+                      <Text style={styles.sheetCount}>{counts[cat.id] || 0} Courses Available</Text>
                     </View>
-                    <View style={styles.flex1}>
-                      <Text style={[styles.sheetItemLabel, isActive && styles.sheetItemLabelActive]}>
-                        {category.label}
-                      </Text>
-                      <Text style={styles.sheetItemCount}>{count} Courses Available</Text>
-                    </View>
-                    {isActive && <MaterialIcons name="check-circle" size={20} color="#0284c7" />}
+                    {active && <MaterialIcons name="check-circle" size={20} color="#2563eb" />}
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
-
-            <View style={styles.sheetFooter}>
-              <Text style={styles.footerText}>Drishtee Computer Centre • Explore & Excel</Text>
-            </View>
           </Animated.View>
         </View>
       </Modal>
@@ -411,371 +285,53 @@ export default function CoursesScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f0f6ff',
-    position: 'relative',
-  },
-  waterBlobTop: {
-    position: 'absolute',
-    top: -40,
-    right: -40,
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    backgroundColor: '#38bdf8',
-    opacity: 0.16,
-    transform: [{ scale: 1.4 }],
-  },
-  waterBlobBottom: {
-    position: 'absolute',
-    bottom: -40,
-    left: -40,
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: '#34d399',
-    opacity: 0.14,
-  },
-  flex1: {
-    flex: 1,
-  },
-  rowBetween: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  iconContainer: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  iconContainerSm: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'ios' ? 44 : 12,
-    paddingBottom: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    borderBottomWidth: 1.5,
-    borderBottomColor: '#ffffff',
-    shadowColor: '#0ea5e9',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 4,
-    zIndex: 10,
-  },
-  topBarLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  brandIconWrapper: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: 'rgba(240, 249, 255, 0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#bae6fd',
-  },
-  topBarTitle: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#0f172a',
-    letterSpacing: 0.2,
-  },
-  topBarSubtitle: {
-    fontSize: 11,
-    color: '#64748b',
-    fontWeight: '700',
-  },
-  topBarActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  topBarIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: 'rgba(241, 245, 249, 0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  topBarFilterBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: 'rgba(240, 249, 255, 0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#bae6fd',
-  },
-  searchContainer: {
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    overflow: 'hidden',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(226, 232, 240, 0.8)',
-    zIndex: 9,
-  },
-  searchGlassContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(241, 245, 249, 0.9)',
-    marginHorizontal: 16,
-    marginVertical: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: '#0f172a',
-    paddingVertical: 0,
-    paddingHorizontal: 8,
-    fontWeight: '600',
-  },
-  categoryLabelContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 4,
-    marginBottom: 10,
-    paddingHorizontal: 2,
-  },
-  activeCategoryPill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#bae6fd',
-  },
-  categoryLabel: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: '#0284c7',
-  },
-  categoryCount: {
-    fontSize: 12,
-    color: '#64748b',
-    fontWeight: '800',
-  },
-  coursesList: {
-    paddingHorizontal: 16,
-    paddingBottom: 110,
-    paddingTop: 12,
-  },
-  courseCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 14,
-    flexDirection: 'row',
-    borderWidth: 1.5,
-    borderColor: '#ffffff',
-    shadowColor: '#0ea5e9',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.1,
-    shadowRadius: 14,
-    elevation: 3,
-  },
-  cardLeft: {
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  courseName: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#0f172a',
-    flex: 1,
-    marginRight: 6,
-  },
-  durationBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f0f9ff',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#bae6fd',
-    gap: 4,
-  },
-  durationText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#0284c7',
-  },
-  courseDescription: {
-    fontSize: 12,
-    color: '#475569',
-    marginBottom: 12,
-    lineHeight: 17,
-    fontWeight: '600',
-  },
-  levelBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  levelText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    textTransform: 'uppercase',
-  },
-  enrollBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 10,
-    gap: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  enrollBtnText: {
-    color: '#ffffff',
-    fontSize: 11.5,
-    fontWeight: '900',
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 20,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#0f172a',
-    marginTop: 12,
-  },
-  emptySubtitle: {
-    fontSize: 12,
-    color: '#94a3b8',
-    marginTop: 4,
-    textAlign: 'center',
-    fontWeight: '700',
-  },
-  sheetOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(7, 30, 61, 0.65)',
-    justifyContent: 'flex-end',
-  },
-  bottomSheet: {
-    backgroundColor: 'rgba(255, 255, 255, 0.98)',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    maxHeight: height * 0.75,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-    elevation: 25,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    width: '100%',
-  },
-  dragHandleContainer: {
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  dragHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#cbd5e1',
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(241, 245, 249, 0.8)',
-  },
-  sheetMainTitle: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#0f172a',
-  },
-  sheetCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#f1f5f9',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  sheetBody: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  sheetItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    marginBottom: 6,
-    backgroundColor: 'transparent',
-  },
-  sheetItemActive: {
-    backgroundColor: 'rgba(240, 249, 255, 0.9)',
-    borderWidth: 1,
-    borderColor: '#bae6fd',
-  },
-  sheetItemLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#334155',
-  },
-  sheetItemLabelActive: {
-    color: '#0284c7',
-    fontWeight: '900',
-  },
-  sheetItemCount: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginTop: 1,
-    fontWeight: '700',
-  },
-  sheetFooter: {
-    paddingTop: 12,
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(241, 245, 249, 0.8)',
-    marginHorizontal: 20,
-  },
-  footerText: {
-    fontSize: 11,
-    color: '#64748b',
-    fontWeight: '700',
-  },
+  container: { flex: 1, backgroundColor: '#2563eb' },
+  flex1: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  center: { justifyContent: 'center', alignItems: 'center' },
+  topGradient: { paddingTop: 55, paddingBottom: 26 },
+  brandBox: { width: 38, height: 38, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.2)' },
+  headerTitle: { fontSize: 16, fontWeight: '800', color: '#fff' },
+  headerSub: { fontSize: 11.5, color: 'rgba(255,255,255,0.85)', fontWeight: '600' },
+  glassBtn: { width: 36, height: 36, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.2)' },
+  searchBox: { backgroundColor: '#fff', paddingHorizontal: 12, height: 38, borderRadius: 16 },
+  searchInput: { flex: 1, fontSize: 13, color: '#0f172a', paddingHorizontal: 8, paddingVertical: 0 },
+  curvedBody: { flex: 1, backgroundColor: '#f8fafc', borderTopLeftRadius: 30, borderTopRightRadius: 30, marginTop: -12, overflow: 'hidden' },
+  listContent: { paddingHorizontal: 14, paddingTop: 16, paddingBottom: 95 },
+  catalogBox: { backgroundColor: '#fff', borderRadius: 30, padding: 16, marginBottom: 14 },
+  catalogInner: { gap: 14, backgroundColor: '#f8fafc', borderRadius: 24, padding: 12, marginTop: 12 },
+  catalogTitle: { fontSize: 15, fontWeight: '800', color: '#0f172a' },
+  catalogSub: { fontSize: 11.5, color: '#64748b', fontWeight: '600', marginTop: 2 },
+  pctChip: { backgroundColor: '#eff6ff', paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999 },
+  pctText: { fontSize: 11, fontWeight: '800', color: '#2563eb' },
+  resetChip: { backgroundColor: '#fef2f2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, marginRight: 6 },
+  resetText: { fontSize: 11, fontWeight: '800', color: '#dc2626' },
+  ring: { width: 82, height: 82, borderRadius: 41, backgroundColor: '#eff6ff', borderWidth: 6, borderColor: '#2563eb' },
+  ringNum: { fontSize: 18, fontWeight: '900', color: '#0f172a', lineHeight: 20 },
+  ringSub: { fontSize: 10, fontWeight: '700', color: '#64748b' },
+  barName: { fontSize: 11, fontWeight: '700', color: '#334155' },
+  barCount: { fontSize: 11, fontWeight: '800', color: '#64748b' },
+  barTrack: { height: 7, borderRadius: 999, backgroundColor: '#e2e8f0', overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 999 },
+  courseCard: { backgroundColor: '#fff', borderRadius: 22, padding: 14, marginBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  courseTitle: { fontSize: 14.5, fontWeight: '800', color: '#0f172a', flex: 1, marginRight: 8 },
+  pill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, gap: 4 },
+  durationText: { fontSize: 10.5, fontWeight: '700', color: '#2563eb' },
+  courseDesc: { fontSize: 12, color: '#475569', marginTop: 5, marginBottom: 10, lineHeight: 17 },
+  levelPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
+  enrollBtn: { paddingHorizontal: 13, paddingVertical: 6, borderRadius: 999, gap: 4 },
+  enrollText: { color: '#fff', fontSize: 11.5, fontWeight: '800' },
+  emptyTitle: { fontSize: 15, fontWeight: '800', color: '#0f172a', marginTop: 10 },
+  emptySub: { fontSize: 12, color: '#64748b', marginTop: 4 },
+  overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: height * 0.72, paddingBottom: Platform.OS === 'ios' ? 32 : 18 },
+  handle: { width: 38, height: 4, borderRadius: 2, backgroundColor: '#cbd5e1', alignSelf: 'center', marginVertical: 10 },
+  sheetHead: { paddingHorizontal: 18, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  sheetTitle: { fontSize: 15.5, fontWeight: '800', color: '#0f172a' },
+  closeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#f1f5f9' },
+  sheetRow: { paddingVertical: 11, paddingHorizontal: 12, borderRadius: 16, marginBottom: 6 },
+  sheetRowActive: { backgroundColor: '#eff6ff' },
+  sheetLabel: { fontSize: 14, fontWeight: '700', color: '#334155' },
+  sheetCount: { fontSize: 11, color: '#64748b', marginTop: 1 },
 });

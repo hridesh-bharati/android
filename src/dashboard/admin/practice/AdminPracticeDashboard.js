@@ -1,75 +1,73 @@
 // src/dashboard/admin/practice/AdminPracticeDashboard.js
 import React from "react";
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
+import { APG, apStyles as ps } from "./adminPracticeTheme";
 
-const COLORS = {
-  primary: '#071e3d',
-  secondary: '#0284c7',
-  accent: '#38bdf8',
-  danger: '#ff0000',
-  white: '#ffffff',
-  lightGray: '#cbd5e1',
-  gray: '#94a3b8',
-  darkGray: '#1e293b',
-};
-
-const FONTS = {
-  bold: 'System',
-  regular: 'System',
-};
+const CARDS = [
+  {
+    title: "Upload Test & Assign",
+    subtitle: "Create papers & manage student access",
+    screen: "AdminPracticeUpload",
+    icon: "cloud-upload",
+    bg: APG.pill,
+    color: APG.primary,
+  },
+  {
+    title: "Live Monitoring",
+    subtitle: "Track & manage active test sessions",
+    screen: "AdminPracticeLive",
+    icon: "sensors",
+    bg: APG.dangerSoft,
+    color: APG.danger,
+  },
+  {
+    title: "Test Results",
+    subtitle: "Review scores, accuracy & records",
+    screen: "AdminPracticeResults",
+    icon: "bar-chart",
+    bg: APG.successSoft,
+    color: APG.success,
+  },
+];
 
 export default function AdminPracticeDashboard({ navigation }) {
-  const cards = [
-    {
-      title: "Upload Test & Assign",
-      subtitle: "Create papers & manage students",
-      screen: "AdminPracticeUpload",
-      icon: "cloud-upload",
-      bg: "#e0f2fe",
-      color: COLORS.secondary,
-    },
-    {
-      title: "Live Monitoring",
-      subtitle: "Track active students live",
-      screen: "AdminPracticeLive",
-      icon: "sensors",
-      bg: "#fee2e2",
-      color: COLORS.danger,
-    },
-    {
-      title: "Test Results",
-      subtitle: "Review scores & analytics",
-      screen: "AdminPracticeResults",
-      icon: "bar-chart",
-      bg: "#d1fae5",
-      color: "#059669",
-    },
-  ];
-
   return (
-    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      <View style={styles.headerBanner}>
-        <Text style={styles.headerTitle}>Practice Management</Text>
-        <Text style={styles.headerSubtitle}>Control panels and student analytics</Text>
-      </View>
-      
+    <ScrollView
+      style={ps.transparentScroll}
+      contentContainerStyle={ps.pageScroll}
+      showsVerticalScrollIndicator={false}
+    >
+      <LinearGradient
+        colors={APG.heroGradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={ps.heroBanner}
+      >
+        <Text style={styles.heroKicker}>DRISHTEE PRACTICE ENGINE</Text>
+        <Text style={styles.heroTitle}>Practice Management</Text>
+        <Text style={styles.heroSub}>Papers, live sessions & student analytics</Text>
+      </LinearGradient>
+
       <View style={styles.grid}>
-        {cards.map((card, i) => (
+        {CARDS.map((card) => (
           <TouchableOpacity
-            key={i}
-            style={styles.card}
+            key={card.screen}
+            style={[ps.glassCard, styles.card]}
             onPress={() => navigation.navigate(card.screen)}
-            activeOpacity={0.75}
+            activeOpacity={0.8}
           >
-            <View style={[styles.iconBox, { backgroundColor: card.bg }]}>
-              <MaterialIcons name={card.icon} size={26} color={card.color} />
+            <View style={[ps.iconBadge, { backgroundColor: card.bg }]}>
+              <MaterialIcons name={card.icon} size={24} color={card.color} />
             </View>
             <View style={styles.textContainer}>
               <Text style={styles.cardTitle}>{card.title}</Text>
               <Text style={styles.cardSub}>{card.subtitle}</Text>
             </View>
-            <MaterialIcons name="chevron-right" size={22} color={COLORS.gray} />
+            <View style={styles.chevronPill}>
+              <MaterialIcons name="chevron-right" size={20} color={APG.primary} />
+            </View>
           </TouchableOpacity>
         ))}
       </View>
@@ -78,14 +76,20 @@ export default function AdminPracticeDashboard({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, backgroundColor: '#f0f6ff', padding: 16 },
-  headerBanner: { backgroundColor: COLORS.white, borderRadius: 16, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: '#e2e8f0', elevation: 2 },
-  headerTitle: { fontSize: 17, fontFamily: FONTS.bold, fontWeight: '900', color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.5 },
-  headerSubtitle: { fontSize: 12, fontFamily: FONTS.regular, color: COLORS.gray, fontWeight: '700', marginTop: 2 },
+  heroKicker: { fontSize: 10, fontWeight: "800", color: "rgba(255,255,255,0.82)", letterSpacing: 1 },
+  heroTitle: { fontSize: 19, fontWeight: "900", color: APG.white, marginTop: 3 },
+  heroSub: { fontSize: 11.5, color: "rgba(255,255,255,0.85)", fontWeight: "600", marginTop: 3 },
   grid: { gap: 12 },
-  card: { backgroundColor: COLORS.white, borderRadius: 16, padding: 16, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0', elevation: 3, shadowColor: COLORS.secondary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 10 },
-  iconBox: { width: 48, height: 48, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  textContainer: { flex: 1, marginLeft: 14 },
-  cardTitle: { fontSize: 14, fontFamily: FONTS.bold, fontWeight: '900', color: COLORS.darkGray },
-  cardSub: { fontSize: 11, fontFamily: FONTS.regular, color: COLORS.gray, fontWeight: '700', marginTop: 2 }
+  card: { flexDirection: "row", alignItems: "center" },
+  textContainer: { flex: 1, marginHorizontal: 12 },
+  cardTitle: { fontSize: 14, fontWeight: "900", color: APG.ink },
+  cardSub: { fontSize: 11, color: APG.muted, fontWeight: "700", marginTop: 2 },
+  chevronPill: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: APG.tint,
+    justifyContent: "center",
+    alignItems: "center",
+  },
 });

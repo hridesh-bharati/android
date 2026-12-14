@@ -1,299 +1,381 @@
 // src/components/QueriesForm.js
-
 import React, { useState } from "react";
-import { 
-  StyleSheet, Text, View, TextInput, Pressable, 
-  ActivityIndicator, ScrollView, Alert, KeyboardAvoidingView, Platform 
+import {
+  StyleSheet,
+  Text,
+  View,
+  TextInput,
+  Pressable,
+  ActivityIndicator,
+  ScrollView,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  StatusBar,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
 import { db } from "../services/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { sendEmailNotification, supportTemplate } from "../services/emailService";
 
-const COLORS = {
-  background: "#FFF5F5",        
-  primaryRed: "#FF5252",      
-  textDark: "#111827",
-  textSecondary: "#6B7280",
+const T = {
+  gradStart: "#0b63ce",
+  gradMid: "#0c8599",
+  gradEnd: "#0d9488",
+  white: "#ffffff",
+  ink: "#1e293b",
+  subInk: "#64748b",
+  muted: "#94a3b8",
+  line: "#cbd5e1",
+  tealAccent: "#0d9488",
+  blueAccent: "#0b63ce",
+  softTint: "#f0fdfa",
+};
+
+const FIELDS = [
+  { name: "fullName", label: "Your Name", hint: "Full Name", icon: "person-outline", keyboard: "default", cap: "words" },
+  { name: "mobile", label: "Mobile Number", hint: "Mobile Number", icon: "phone-iphone", keyboard: "phone-pad", maxLength: 10 },
+  { name: "email", label: "Email Address", hint: "Email Address", icon: "mail-outline", keyboard: "email-address", cap: "none" },
+  { name: "title", label: "Subject / Course", hint: "Subject / Course Query", icon: "menu-book", keyboard: "default", cap: "sentences" },
+];
+
+const INITIAL_FORM = {
+  fullName: "",
+  mobile: "",
+  email: "",
+  title: "",
+  query: "",
 };
 
 export default function QueriesForm() {
-  const init = {
-    fullName: "",
-    mobile: "",
-    email: "",
-    title: "",
-    query: "",
-  };
-
-  const [formData, setFormData] = useState(init);
+  const [formData, setFormData] = useState(INITIAL_FORM);
   const [loading, setLoading] = useState(false);
   const [focusedField, setFocusedField] = useState(null);
 
-  const handleChange = (key, value) => {
+  const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
+
+  const clearForm = () => {
+    setFormData(INITIAL_FORM);
+    setFocusedField(null);
   };
 
   const handleSubmit = async () => {
-    if (!formData.fullName || !formData.mobile || !formData.email || !formData.title || !formData.query) {
-      Alert.alert("Missing Fields", "Please fill out all sections before submitting your query.");
+    const hasEmpty = Object.values(formData).some((v) => !String(v).trim());
+    if (hasEmpty) {
+      Alert.alert(
+        "Missing Fields",
+        "Please fill out all sections before submitting your query."
+      );
       return;
     }
 
     try {
       setLoading(true);
+      const payload = {
+        fullName: formData.fullName.trim(),
+        mobile: formData.mobile.trim(),
+        email: formData.email.trim().toLowerCase(),
+        title: formData.title.trim(),
+        query: formData.query.trim(),
+      };
 
       await addDoc(collection(db, "studentQueries"), {
-        ...formData,
+        ...payload,
         timestamp: serverTimestamp(),
         status: "pending",
       });
 
       await sendEmailNotification(
         "hridesh027@gmail.com",
-        `New Inquiry: ${formData.title}`,
-        supportTemplate(formData)
+        `New Inquiry: ${payload.title}`,
+        supportTemplate(payload)
       );
 
       Alert.alert("Success", "Your query has been dispatched successfully.");
-      setFormData(init);
+      clearForm();
     } catch (err) {
-      console.error("❌ SUPPORT ERROR:", err);
-      Alert.alert("Error", err.message || "System Error");
+      console.error("Support submit error:", err);
+      Alert.alert("Error", err?.message || "System Error");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === "ios" ? "padding" : "height"} 
-      style={styles.wrapper}
+    <LinearGradient
+      colors={[T.gradStart, T.gradMid, T.gradEnd]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={s.gradientBg}
     >
-      {/* Background Soft Accent Blob for Glassmorphism depth */}
-      <View style={styles.blobShape} />
+      <SafeAreaView edges={["top"]} style={s.safe}>
+        <StatusBar barStyle="light-content" backgroundColor={T.gradStart} />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={s.flex}
+        >
+          <ScrollView
+            contentContainerStyle={s.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={s.header}>
+              <Text style={s.headerTitle}>Help & Support</Text>
+              <Text style={s.headerSub}>Send a query and get quick assistance</Text>
+            </View>
 
-      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        
-        <View style={styles.bannerContainer}>
-          <View style={styles.iconContainer}>
-            <MaterialIcons name="support-agent" size={26} color={COLORS.primaryRed} />
-          </View>
-          <Text style={styles.headerTitle}>Quick Support & Contact</Text>
-          <Text style={styles.headerSubtitle}>We typically respond within 24 hours</Text>
-        </View>
+            <View style={s.card}>
+              {FIELDS.map((f) => {
+                const isFocused = focusedField === f.name;
+                const val = formData[f.name];
 
-        {/* Form Fields with Glassmorphism Translucent Look */}
-        <View style={styles.formSection}>
-          {[
-            { n: "fullName", l: "Full Name", i: "person-outline", t: "default", autoCap: "words" },
-            { n: "mobile", l: "Mobile Number", i: "phone-iphone", t: "phone-pad", maxLen: 10 },
-            { n: "email", l: "Email Address", i: "mail-outline", t: "email-address", autoCap: "none" },
-            { n: "title", l: "Subject / Course Query", i: "menu-book", t: "default", autoCap: "sentences" },
-          ].map((f) => {
-            const isFocused = focusedField === f.n;
-            const hasValue = formData[f.n].length > 0;
+                return (
+                  <View key={f.name} style={s.rowBlock}>
+                    <Text style={[s.smallLabel, isFocused && s.smallLabelActive]}>
+                      {f.label}
+                    </Text>
 
-            return (
-              <View key={f.n} style={styles.inputWrapper}>
-                <Text style={[styles.floatingLabel, (isFocused || hasValue) && styles.floatingLabelActive]}>
-                  {f.l}
+                    <View style={[s.underlineWrap, isFocused && s.underlineActive]}>
+                      <TextInput
+                        style={s.underlineInput}
+                        placeholder={f.hint}
+                        placeholderTextColor={T.ink}
+                        keyboardType={f.keyboard}
+                        maxLength={f.maxLength}
+                        autoCapitalize={f.cap || "none"}
+                        value={val}
+                        onChangeText={(txt) => setField(f.name, txt)}
+                        onFocus={() => setFocusedField(f.name)}
+                        onBlur={() => setFocusedField(null)}
+                      />
+                      {val.length > 0 ? (
+                        <Pressable onPress={() => setField(f.name, "")} hitSlop={8}>
+                          <MaterialIcons name="close" size={18} color={T.subInk} />
+                        </Pressable>
+                      ) : (
+                        <MaterialIcons
+                          name={f.icon}
+                          size={18}
+                          color={isFocused ? T.tealAccent : T.subInk}
+                        />
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+
+              <View style={s.messageBlock}>
+                <Text
+                  style={[
+                    s.smallLabel,
+                    focusedField === "query" && s.smallLabelActive,
+                  ]}
+                >
+                  Your Message
                 </Text>
-                <View style={[styles.inputBox, isFocused && styles.inputBoxFocused]}>
-                  <MaterialIcons 
-                    name={f.i} 
-                    size={20} 
-                    color={isFocused ? COLORS.primaryRed : COLORS.textSecondary} 
-                    style={styles.prefixIcon}
-                  />
+                <View
+                  style={[
+                    s.messageBox,
+                    focusedField === "query" && s.messageBoxActive,
+                  ]}
+                >
                   <TextInput
-                    style={styles.textInput}
-                    placeholder={f.l}
-                    placeholderTextColor="#9CA3AF"
-                    keyboardType={f.t}
-                    maxLength={f.maxLen}
-                    autoCapitalize={f.autoCap}
-                    value={formData[f.n]}
-                    onChangeText={(val) => handleChange(f.n, val)}
-                    onFocus={() => setFocusedField(f.n)}
+                    style={s.messageInput}
+                    placeholder="Write your query details..."
+                    placeholderTextColor={T.muted}
+                    multiline
+                    numberOfLines={3}
+                    value={formData.query}
+                    onChangeText={(txt) => setField("query", txt)}
+                    onFocus={() => setFocusedField("query")}
                     onBlur={() => setFocusedField(null)}
                   />
-                  {hasValue && (
-                    <Pressable onPress={() => handleChange(f.n, "")} hitSlop={10}>
-                      <MaterialIcons name="cancel" size={18} color={COLORS.textSecondary} />
-                    </Pressable>
-                  )}
                 </View>
               </View>
-            );
-          })}
 
-          {/* Multiline Message Box */}
-          <View style={styles.inputWrapper}>
-            <Text style={[styles.floatingLabel, (focusedField === "query" || formData.query.length > 0) && styles.floatingLabelActive]}>
-              Describe your issue or question
-            </Text>
-            <View style={[styles.textAreaBox, focusedField === "query" && styles.inputBoxFocused]}>
-              <TextInput
-                style={styles.textAreaInput}
-                placeholder="Write your detailed message here..."
-                placeholderTextColor="#9CA3AF"
-                multiline
-                numberOfLines={5}
-                value={formData.query}
-                onChangeText={(val) => handleChange("query", val)}
-                onFocus={() => setFocusedField("query")}
-                onBlur={() => setFocusedField(null)}
-              />
+              <View style={s.inlineActions}>
+                <Pressable
+                  onPress={clearForm}
+                  disabled={loading}
+                  style={({ pressed }) => [
+                    s.clearBtn,
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <Text style={s.clearBtnText}>Clear</Text>
+                </Pressable>
+
+                <LinearGradient
+                  colors={[T.gradStart, T.gradEnd]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={s.pillBtnGrad}
+                >
+                  <Pressable
+                    onPress={handleSubmit}
+                    disabled={loading}
+                    style={({ pressed }) => [
+                      s.pillBtn,
+                      pressed && { opacity: 0.88 },
+                    ]}
+                  >
+                    {loading ? (
+                      <ActivityIndicator color={T.white} size="small" />
+                    ) : (
+                      <Text style={s.pillBtnText}>SEND</Text>
+                    )}
+                  </Pressable>
+                </LinearGradient>
+              </View>
             </View>
-          </View>
-        </View>
-
-        {/* Action Buttons */}
-        <View style={styles.footerContainer}>
-          <Pressable 
-            style={({ pressed }) => [styles.resetButton, pressed && { opacity: 0.7 }]} 
-            onPress={() => setFormData(init)}
-          >
-            <MaterialIcons name="refresh" size={22} color={COLORS.textSecondary} />
-          </Pressable>
-
-          <Pressable 
-            style={({ pressed }) => [styles.submitButton, pressed && { opacity: 0.85 }]} 
-            onPress={handleSubmit}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <>
-                <Text style={styles.submitButtonText}>Submit Query</Text>
-                <MaterialIcons name="arrow-forward" size={18} color="#FFFFFF" style={{ marginLeft: 6 }} />
-              </>
-            )}
-          </Pressable>
-        </View>
-
-      </ScrollView>
-    </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
-const styles = StyleSheet.create({
-  wrapper: { flex: 1, backgroundColor: COLORS.background },
-  container: { padding: 16, paddingBottom: 40, flexGrow: 1 },
-  
-  // Decorative Background Blob
-  blobShape: {
-    position: "absolute",
-    top: -30,
-    right: -30,
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    backgroundColor: "rgba(255, 82, 82, 0.15)",
-    zIndex: 0,
+const s = StyleSheet.create({
+  gradientBg: { flex: 1 },
+  safe: { flex: 1 },
+  flex: { flex: 1 },
+  scroll: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 34,
   },
-
-  bannerContainer: { alignItems: "center", marginBottom: 22, marginTop: 10, zIndex: 1 },
-  iconContainer: { 
-    width: 52, 
-    height: 52, 
-    borderRadius: 16, 
-    // Glassmorphism Icon Box
-    backgroundColor: "rgba(255, 255, 255, 0.85)", 
-    justifyContent: "center", 
-    alignItems: "center",
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.9)",
-    shadowColor: "#FF5252",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 3,
+  header: {
+    paddingHorizontal: 4,
+    marginBottom: 20,
   },
-  headerTitle: { fontSize: 22, fontWeight: "800", color: COLORS.textDark },
-  headerSubtitle: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2, fontWeight: "500" },
-
-  formSection: { gap: 12, zIndex: 1 },
-  inputWrapper: { position: "relative" },
-  floatingLabel: { 
-    fontSize: 11, 
-    fontWeight: "700", 
-    color: COLORS.textSecondary, 
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: "800",
+    color: T.white,
+    letterSpacing: 0.3,
+  },
+  headerSub: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: "rgba(255,255,255,0.9)",
+    marginTop: 4,
+  },
+  card: {
+    backgroundColor: T.white,
+    borderRadius: 24,
+    paddingHorizontal: 22,
+    paddingTop: 26,
+    paddingBottom: 24,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    elevation: 7,
+  },
+  rowBlock: {
+    marginBottom: 18,
+  },
+  messageBlock: {
+    marginBottom: 22,
+  },
+  smallLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: T.tealAccent,
     marginBottom: 4,
-    marginLeft: 4,
-    textTransform: "uppercase",
   },
-  floatingLabelActive: { color: COLORS.primaryRed },
-  
-  // Glassmorphism Input Box Style (Translucent White with Subtle Border & Shadow)
-  inputBox: { 
-    flexDirection: "row", 
-    alignItems: "center", 
-    backgroundColor: "rgba(255, 255, 255, 0.80)", 
-    borderWidth: 1, 
-    borderColor: "rgba(255, 255, 255, 0.95)", 
-    borderRadius: 14, 
-    paddingHorizontal: 12, 
-    height: 52,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+  smallLabelActive: {
+    color: T.blueAccent,
+    fontWeight: "700",
   },
-  inputBoxFocused: { borderColor: COLORS.primaryRed, borderWidth: 1.5, backgroundColor: "#FFFFFF" },
-  prefixIcon: { marginRight: 10 },
-  textInput: { flex: 1, fontSize: 14, color: COLORS.textDark, height: "100%", fontWeight: "500" },
-
-  // Glassmorphism Text Area Box Style
-  textAreaBox: { 
-    backgroundColor: "rgba(255, 255, 255, 0.80)", 
-    borderWidth: 1, 
-    borderColor: "rgba(255, 255, 255, 0.95)", 
-    borderRadius: 14, 
-    paddingHorizontal: 12, 
-    paddingVertical: 10,
-    minHeight: 110,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  textAreaInput: { flex: 1, fontSize: 14, color: COLORS.textDark, textAlignVertical: "top", fontWeight: "500" },
-
-  footerContainer: { flexDirection: "row", gap: 10, marginTop: 22, zIndex: 1 },
-  resetButton: { 
-    width: 52, 
-    height: 52, 
-    borderRadius: 14, 
-    backgroundColor: "rgba(255, 255, 255, 0.85)", 
-    justifyContent: "center", 
+  underlineWrap: {
+    flexDirection: "row",
     alignItems: "center",
+    borderBottomWidth: 1,
+    borderBottomColor: T.line,
+    paddingBottom: 8,
+  },
+  underlineActive: {
+    borderBottomColor: T.blueAccent,
+    borderBottomWidth: 1.5,
+  },
+  underlineInput: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "500",
+    color: T.ink,
+    paddingVertical: 2,
+    marginRight: 10,
+  },
+  messageBox: {
+    marginTop: 4,
+    backgroundColor: T.softTint,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.95)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    borderColor: "#ccfbf1",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 88,
   },
-  submitButton: { 
-    flex: 1, 
-    height: 52, 
-    backgroundColor: COLORS.primaryRed, 
-    borderRadius: 14, 
-    flexDirection: "row", 
-    justifyContent: "center", 
+  messageBoxActive: {
+    borderColor: T.blueAccent,
+    backgroundColor: T.white,
+  },
+  messageInput: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "500",
+    color: T.ink,
+    textAlignVertical: "top",
+    lineHeight: 20,
+  },
+  inlineActions: {
+    flexDirection: "row",
     alignItems: "center",
-    shadowColor: COLORS.primaryRed,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4
+    justifyContent: "flex-end",
+    gap: 12,
+    marginTop: 2,
   },
-  submitButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800", letterSpacing: 0.5 }
+  clearBtn: {
+    height: 44,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: T.softTint,
+    borderWidth: 1,
+    borderColor: "#99f6e4",
+  },
+  clearBtnText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: T.blueAccent,
+  },
+  pillBtnGrad: {
+    borderRadius: 999,
+    shadowColor: T.gradStart,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  pillBtn: {
+    paddingHorizontal: 26,
+    height: 44,
+    borderRadius: 999,
+    justifyContent: "center",
+    alignItems: "center",
+    minWidth: 120,
+  },
+  pillBtnText: {
+    color: T.white,
+    fontSize: 12.5,
+    fontWeight: "800",
+    letterSpacing: 1,
+  },
 });

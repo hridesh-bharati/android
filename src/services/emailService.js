@@ -1,22 +1,27 @@
-
-// diit\src\services\emailService.js
-
 // src/services/emailService.js
-const API_BASE_URL = "https://drishteeindia.com"; 
+const API_BASE_URL = "https://drishteeindia.com";
 
 export const sendEmailNotification = async (to, subject, html) => {
   try {
     const response = await fetch(`${API_BASE_URL}/api/send-mail`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ to, subject, html }),
     });
 
-    const data = await response.json().catch(() => ({ success: false }));
-    return data.success;
-  } catch (err) {
-    console.error("Email Fetch Error:", err);
-    return false;
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      console.error("Mail API Error:", result.error);
+      return { ok: false, error: result.error };
+    }
+
+    return { ok: true, ...result };
+  } catch (error) {
+    console.error("Email Service Error:", error);
+    return { ok: false, error: error.message };
   }
 };
 
@@ -232,14 +237,11 @@ export const examPermitTemplate = (student, exam) => {
   const durationValue = exam.duration || 1;
   const durationText = `${durationValue} ${durationValue <= 1 ? 'Hour' : 'Hours'}`;
 
-  // 🔥 DATABASE se aane wala timing format (AM/PM)
-  // startTime manual hota hai, endTime calculate ho chuka hai
   const examDate = exam.date || "As per Schedule";
 
-  // Start Time ko AM/PM mein convert karne ka safe check (agar DB mein raw 24hr format ho toh)
   let formattedStart = exam.startTime;
   try {
-    if (exam.startTime && !exam.startTime.includes('M')) { // Agar AM/PM nahi hai toh convert karo
+    if (exam.startTime && !exam.startTime.includes('M')) {
       formattedStart = new Date(`2000-01-01T${exam.startTime}`).toLocaleTimeString('en-US', {
         hour: '2-digit', minute: '2-digit', hour12: true
       });
@@ -291,9 +293,9 @@ export const examPermitTemplate = (student, exam) => {
       <div style="background-color: #f8f9fa; padding: 15px; border-radius: 6px; border: 1px dashed #ccc; margin-bottom: 25px;">
         <p style="margin: 0; color: #666; font-size: 13px; line-height: 1.5;">
           <strong>Quick Instructions:</strong><br>
-          • Ensure you have a stable internet connection.<br>
-          • Your portal will automatically close at <strong>${formattedEnd}</strong>.<br>
-          • Do not refresh or switch tabs during the exam.
+- Ensure you have a stable internet connection.<br>
+- Your portal will automatically close at <strong>${formattedEnd}</strong>.<br>
+- Do not refresh or switch tabs during the exam.
         </p>
       </div>
 
@@ -432,7 +434,7 @@ export const feePaymentTemplate = (student, payment, summary) => `
       </div>
 
       <p style="font-size: 13px; color: #777; margin-top: 25px; line-height: 1.5;">
-        * This is an automated receipt. You can download the official PDF receipt from your student dashboard.
+- This is an automated receipt. You can download the official PDF receipt from your student dashboard.
       </p>
 
       <div style="text-align: center; margin-top: 30px;">
@@ -447,7 +449,6 @@ export const feePaymentTemplate = (student, payment, summary) => `
     </div>
   </div>
 `;
-
 
 // ======================================================
 // FEE DUE REMINDER EMAIL (HINDI)

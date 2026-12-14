@@ -1,160 +1,215 @@
 // src/dashboard/admin/AdminDashboard.js
-import React, { useState } from 'react';
-import { StyleSheet, Text, View, SafeAreaView, Dimensions, TouchableOpacity } from 'react-native';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import AdminSidebar from './Sidebar';
-import AdminDashboardContent from './Dashboard';
-import AdminProfileContent from './system/Profile';
-import StudentManagement from './studentManagement/StudentManagement';
-import StudentProfile from './studentManagement/StudentProfile';
-import AdmissionProvider from './studentManagement/AdmissionProvider'; 
-import AdaptiveAdminQueries from './Queries/AdaptiveAdminQueries'; 
-import ExamNavigator from './examManagement/ExamNavigator';
-import AdminPracticeNavigator from './practice/AdminPracticeNavigator'; 
-import NotesUpload from './notes/NotesUpload';
-import GalleryScreen from '../../components/gallery/GalleryScreen'; 
-import CreateOffer from './offers/CreateOffer';
-import DeleteOffer from './offers/DeleteOffer';
-import QuickInquiryWidget from './enquery/QuickInquiryWidget';
-import AdminList from './system/AdminList';
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import {
+  StyleSheet,
+  View,
+  SafeAreaView,
+  TouchableOpacity,
+  Text,
+  BackHandler,
+  PanResponder,
+} from "react-native";
+import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
+import AdminDashboardContent from "./Dashboard";
+import Attendance from "./studentManagement/AttendanceConsol/Attendance";
+import Analytics from "./Analytics";
+import AdminSettings from "./AdminSettings";
+import AdminProfileContent from "./system/Profile";
+import StudentManagement from "./studentManagement/StudentManagement";
+import StudentProfile from "./studentManagement/StudentProfile";
+import AdmissionProvider from "./studentManagement/AdmissionProvider";
+import AdaptiveAdminQueries from "./Queries/AdaptiveAdminQueries";
+import ExamNavigator from "./examManagement/ExamNavigator";
+import AdminPracticeNavigator from "./practice/AdminPracticeNavigator";
+import NotesUpload from "./notes/NotesUpload";
+import GalleryScreen from "../../components/gallery/GalleryScreen";
+import CreateOffer from "./offers/CreateOffer";
+import DeleteOffer from "./offers/DeleteOffer";
+import QuickInquiryWidget from "./enquery/QuickInquiryWidget";
+import AdminList from "./system/AdminList";
 
-const { width } = Dimensions.get('window');
-const isDesktopWeb = width > 768;
+const SWIPE_TABS = ["dashboard", "admitted", "attendance", "analytics"];
 
-export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [sidebarOpen, setSidebarOpen] = useState(isDesktopWeb);
+const BOTTOM_NAV_ITEMS = [
+  { id: "dashboard", label: "Home", icon: "home-variant" },
+  { id: "admitted", label: "Students", icon: "account-group" },
+  { id: "attendance", label: "Attendance", icon: "calendar-check" },
+  { id: "analytics", label: "Analytics", icon: "chart-bar" },
+];
+
+export default function AdminDashboard({ route, navigation }) {
+  const initialTab = route?.params?.initialTab || "dashboard";
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [historyStack, setHistoryStack] = useState([initialTab]);
   const [studentRouteParams, setStudentRouteParams] = useState(null);
 
-  const handleNavigate = (screenName, params) => {
-    if (screenName === 'StudentProfile') {
-      setStudentRouteParams(params);
-      setActiveTab('StudentProfile');
-    } else {
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+
+  const openRoute = useCallback((screenName, params = null) => {
+    if (!screenName) return;
+    setStudentRouteParams(screenName === "StudentProfile" ? params || null : null);
+    setActiveTab((prev) => {
+      if (prev !== screenName) {
+        setHistoryStack((stack) => [...stack, screenName]);
+      }
+      return screenName;
+    });
+  }, []);
+
+  const swipeBy = useCallback(
+    (delta) => {
+      const idx = SWIPE_TABS.indexOf(activeTabRef.current);
+      if (idx === -1) return;
+      const nextIdx = idx + delta;
+      if (nextIdx >= 0 && nextIdx < SWIPE_TABS.length) {
+        openRoute(SWIPE_TABS[nextIdx]);
+      }
+    },
+    [openRoute]
+  );
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) =>
+        Math.abs(g.dx) > 28 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
+      onPanResponderRelease: (_, g) => {
+        if (g.dx < -45) swipeBy(1);
+        else if (g.dx > 45) swipeBy(-1);
+      },
+    })
+  ).current;
+
+  const goBackInternal = useCallback(() => {
+    if (historyStack.length > 1) {
+      const nextStack = historyStack.slice(0, -1);
+      const previousTab = nextStack[nextStack.length - 1] || "dashboard";
+      setHistoryStack(nextStack);
       setStudentRouteParams(null);
-      setActiveTab(screenName);
+      setActiveTab(previousTab);
+      return true;
     }
-  };
+
+    if (activeTab !== "dashboard") {
+      setHistoryStack(["dashboard"]);
+      setStudentRouteParams(null);
+      setActiveTab("dashboard");
+      return true;
+    }
+
+    return false;
+  }, [historyStack, activeTab]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", goBackInternal);
+    return () => sub.remove();
+  }, [goBackInternal]);
 
   const renderContent = () => {
-    if (activeTab === 'StudentProfile') {
+    if (activeTab === "StudentProfile") {
       return (
         <AdmissionProvider>
-          <StudentProfile 
-            route={{ params: studentRouteParams }} 
-            navigation={{ goBack: () => setActiveTab('dashboard') }} 
+          <StudentProfile
+            route={{ params: studentRouteParams || {} }}
+            navigation={{
+              goBack: () => {
+                if (!goBackInternal()) navigation?.goBack?.();
+              },
+              navigate: openRoute,
+            }}
           />
         </AdmissionProvider>
       );
     }
 
     switch (activeTab) {
-      case 'admitted':
-        return <AdmissionProvider><StudentManagement viewMode="admitted" /></AdmissionProvider>;
-      case 'new_adm':
-        return <AdmissionProvider><StudentManagement viewMode="new_adm" /></AdmissionProvider>;
-      case 'queries': 
-        return <AdaptiveAdminQueries />;
-      case 'enquiries': 
-        return <QuickInquiryWidget />;
-      case 'exams': 
+      case "admitted":
+        return (
+          <AdmissionProvider>
+            <StudentManagement viewMode="admitted" onNavigate={openRoute} />
+          </AdmissionProvider>
+        );
+      case "attendance":
+        return <Attendance onNavigate={openRoute} />;
+      case "analytics":
+        return <Analytics onNavigate={openRoute} />;
+      case "new_adm":
+        return (
+          <AdmissionProvider>
+            <StudentManagement viewMode="new_adm" onNavigate={openRoute} />
+          </AdmissionProvider>
+        );
+      case "queries":
+        return <AdaptiveAdminQueries onNavigate={openRoute} />;
+      case "enquiries":
+        return <QuickInquiryWidget onNavigate={openRoute} />;
+      case "exams":
         return <ExamNavigator />;
-      case 'tests':
+      case "tests":
         return <AdminPracticeNavigator />;
-      case 'notes_upload':
+      case "notes_upload":
         return <NotesUpload />;
-      case 'gallery':
-        return <GalleryScreen navigation={{ navigate: handleNavigate }} />;
-      case 'create_offers':
-        return <CreateOffer navigation={{ navigate: setActiveTab }} />;
-      case 'delete_offers':
+      case "gallery":
+        return <GalleryScreen navigation={{ navigate: openRoute }} />;
+      case "create_offers":
+        return <CreateOffer navigation={{ navigate: openRoute }} />;
+      case "delete_offers":
         return <DeleteOffer />;
-      case 'admin_list':
-        return <AdminList />;  
-      case 'profile':
-      case 'admin_profile':
+      case "admin_list":
+        return <AdminList />;
+      case "settings":
+        return <AdminSettings onNavigate={openRoute} />;
+      case "profile":
+      case "admin_profile":
         return <AdminProfileContent />;
       default:
-        return <AdmissionProvider><AdminDashboardContent activeTab={activeTab} onNavigate={handleNavigate} /></AdmissionProvider>;
-    }
-  };
-
-  const getHeaderTitle = () => {
-    switch(activeTab) {
-      case 'StudentProfile': return "Student Profile";
-      case 'queries': return "Query Inbox";
-      case 'enquiries': return "Enquiries";
-      case 'exams': return "Examinations";
-      case 'tests': return "Practice Tests";
-      case 'notes_upload': return "Upload Notes & PDFs";
-      case 'gallery': return "Manage Gallery";
-      case 'create_offers': return "Create Live Offer";
-      case 'delete_offers': return "Manage Live Offers";
-      case 'admin_list': return "System Admins";
-      case 'admitted': return "Admitted Std ";
-      case 'new_adm': return "New Admissions";
-      default: return "Admin Console";
+        return (
+          <AdmissionProvider>
+            <AdminDashboardContent activeTab={activeTab} onNavigate={openRoute} />
+          </AdmissionProvider>
+        );
     }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.bgGlowOrbTopLeft} />
-      <View style={styles.bgGlowOrbBottomRight} />
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.screenContainer} {...panResponder.panHandlers}>
+        <View style={styles.contentArea}>{renderContent()}</View>
 
-      <View style={styles.headerBar}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity 
-            onPress={() => {
-              if (activeTab === 'StudentProfile') {
-                setActiveTab('dashboard');
-              } else {
-                setSidebarOpen(!sidebarOpen);
-              }
-            }} 
-            style={styles.menuToggleBtn} 
-            activeOpacity={0.7}
-          >
-            {/* Minimalist Lucide/Align-left style toggle icon without border */}
-            <MaterialIcons 
-              name={activeTab === 'StudentProfile' ? "arrow-back" : (sidebarOpen && !isDesktopWeb ? "close" : "menu-open")} 
-              size={22} 
-              color="#0F172A" 
-            />
-          </TouchableOpacity>
-          <View style={styles.titleRow}>
-            <View style={styles.headerIconWrapper}>
-              <MaterialCommunityIcons name="shield-account" size={20} color="#0EA5E9" />
-            </View>
-            <Text style={styles.headerTitle}>{getHeaderTitle()}</Text>
+        <View style={styles.floatingNavWrap}>
+          <View style={styles.telegramFloatingBar}>
+            {BOTTOM_NAV_ITEMS.map((item) => {
+              const isSelected = activeTab === item.id;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.navItemBtn}
+                  activeOpacity={0.78}
+                  onPress={() => openRoute(item.id)}
+                >
+                  <View style={[styles.combinedGlassPill, isSelected && styles.activeCombinedPill]}>
+                    <MaterialCommunityIcons
+                      name={item.icon}
+                      size={20}
+                      color={isSelected ? "#1d4ed8" : "#0f172a"}
+                    />
+                    <Text
+                      style={[
+                        styles.navLabel,
+                        {
+                          color: isSelected ? "#1d4ed8" : "#0f172a",
+                          fontWeight: isSelected ? "800" : "600",
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {item.label}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </View>
-        </View>
-
-        <View style={styles.headerRightActions}>
-          <TouchableOpacity 
-            style={styles.topEnquiryBtn} 
-            onPress={() => setActiveTab('enquiries')}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons name="headset-mic" size={20} color="#0284c7" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <View style={styles.mainLayout}>
-        <AdminSidebar 
-          activeTab={activeTab} 
-          setActiveTab={(tab) => {
-            setStudentRouteParams(null);
-            setActiveTab(tab);
-          }} 
-          sidebarOpen={sidebarOpen} 
-          setSidebarOpen={setSidebarOpen} 
-          isDesktopWeb={isDesktopWeb} 
-        />
-        <View style={styles.contentArea}>
-          {renderContent()}
         </View>
       </View>
     </SafeAreaView>
@@ -162,16 +217,52 @@ export default function AdminDashboard() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F0F6FF', position: 'relative', overflow: 'hidden' },
-  bgGlowOrbTopLeft: { position: 'absolute', top: -80, left: -60, width: 320, height: 320, borderRadius: 160, backgroundColor: '#38BDF8', opacity: 0.25, transform: [{ scale: 1.5 }] },
-  bgGlowOrbBottomRight: { position: 'absolute', bottom: -80, right: -60, width: 340, height: 340, borderRadius: 170, backgroundColor: '#34D399', opacity: 0.2 },
-  headerBar: { height: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'rgba(255, 255, 255, 0.85)', paddingHorizontal: 16, borderBottomWidth: 2, borderBottomColor: '#FFFFFF', elevation: 8, shadowColor: '#0EA5E9', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 12, zIndex: 10 },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  menuToggleBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  headerTitle: { fontSize: 16, fontWeight: '900', color: '#0F172A', letterSpacing: 0.3 },
-  headerRightActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  topEnquiryBtn: { width: 38, height: 38, justifyContent: 'center', alignItems: 'center' },
-  mainLayout: { flex: 1, flexDirection: 'row', backgroundColor: 'transparent' },
-  contentArea: { flex: 1, backgroundColor: 'transparent' },
+  safeArea: { flex: 1, backgroundColor: "#ffffff" },
+  screenContainer: { flex: 1, backgroundColor: "#ffffff", position: "relative" },
+  contentArea: { flex: 1, backgroundColor: "#ffffff" },
+  floatingNavWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    paddingTop: 6,
+    backgroundColor: "transparent",
+  },
+  telegramFloatingBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "rgba(255, 255, 255, 0.88)",
+    borderRadius: 40,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    shadowColor: "#0f172a",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  navItemBtn: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  combinedGlassPill: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 40,
+    backgroundColor: "rgba(255, 255, 255, 0.35)",
+    gap: 2,
+    width: "96%",
+  },
+  activeCombinedPill: {
+    backgroundColor: "rgba(219, 234, 254, 0.85)",
+  },
+  navLabel: {
+    fontSize: 10.5,
+  },
 });

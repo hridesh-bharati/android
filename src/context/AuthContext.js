@@ -1,9 +1,12 @@
+// src/context/AuthContext.js
 import React, {
   createContext,
   useState,
   useEffect,
   useContext,
 } from 'react';
+import Constants from 'expo-constants';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 
 import {
   authListener,
@@ -14,11 +17,9 @@ import {
   loginWithGoogleAuth,
   loginWithGithubAuth,
 } from '../firebase/auth';
-
-import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../services/firebase';
 
-export const AuthContext = createContext();
+export const AuthContext = createContext(null);
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -28,7 +29,6 @@ export const useAuth = () => {
   return context;
 };
 
-// All three authorized admin emails
 export const ADMIN_EMAILS = [
   'hridesh027@gmail.com',
   'ajaytiwari4@gmail.com',
@@ -64,7 +64,7 @@ export const AuthProvider = ({ children }) => {
       return userDoc.exists() ? userDoc.data() : null;
     } catch (error) {
       console.log('Profile fetch error:', error);
-      throw error;
+      return null;
     }
   };
 
@@ -79,7 +79,6 @@ export const AuthProvider = ({ children }) => {
     }
 
     const email = firebaseUser.email?.trim().toLowerCase();
-
     if (
       isAdminEmail(email) ||
       profile?.role === 'admin' ||
@@ -107,6 +106,24 @@ export const AuthProvider = ({ children }) => {
     };
   };
 
+  const syncUserSession = async (firebaseUser) => {
+    if (!firebaseUser) {
+      setUser(null);
+      setRole(null);
+      setUserProfile(null);
+      return null;
+    }
+
+    const profile = await getUserProfileFromFirestore(firebaseUser.uid);
+    const userRole = await resolveUserRole(firebaseUser, profile);
+    const mergedUser = mergeUserData(firebaseUser, profile, userRole);
+
+    setUserProfile(profile);
+    setUser(mergedUser);
+    setRole(userRole);
+    return mergedUser;
+  };
+
   useEffect(() => {
     let active = true;
 
@@ -115,21 +132,7 @@ export const AuthProvider = ({ children }) => {
       setLoading(true);
 
       try {
-        if (firebaseUser) {
-          const profile = await getUserProfileFromFirestore(firebaseUser.uid);
-          const userRole = await resolveUserRole(firebaseUser, profile);
-          const mergedUser = mergeUserData(firebaseUser, profile, userRole);
-
-          if (!active) return;
-          setUserProfile(profile);
-          setUser(mergedUser);
-          setRole(userRole);
-        } else {
-          if (!active) return;
-          setUser(null);
-          setRole(null);
-          setUserProfile(null);
-        }
+        await syncUserSession(firebaseUser);
       } catch (error) {
         console.log('Authentication listener error:', error);
         if (active) {
@@ -157,14 +160,7 @@ export const AuthProvider = ({ children }) => {
     try {
       const cleanEmail = email.trim().toLowerCase();
       const resUser = await loginWithEmail(cleanEmail, password);
-      const profile = await getUserProfileFromFirestore(resUser.uid);
-      const userRole = await resolveUserRole(resUser, profile);
-      const mergedUser = mergeUserData(resUser, profile, userRole);
-
-      setUserProfile(profile);
-      setUser(mergedUser);
-      setRole(userRole);
-      return mergedUser;
+      return await syncUserSession(resUser);
     } finally {
       setLoading(false);
     }
@@ -177,9 +173,8 @@ export const AuthProvider = ({ children }) => {
       const resUser = await signupWithEmail(cleanEmail, password, 'student');
 
       if (resUser?.uid) {
-        const userDocRef = doc(db, 'users', resUser.uid);
         await setDoc(
-          userDocRef,
+          doc(db, 'users', resUser.uid),
           {
             name: userData.name || resUser.displayName || cleanEmail.split('@')[0],
             email: cleanEmail,
@@ -192,14 +187,7 @@ export const AuthProvider = ({ children }) => {
         );
       }
 
-      const profile = await getUserProfileFromFirestore(resUser.uid);
-      const userRole = await resolveUserRole(resUser, profile);
-      const mergedUser = mergeUserData(resUser, profile, userRole);
-
-      setUserProfile(profile);
-      setUser(mergedUser);
-      setRole(userRole);
-      return mergedUser;
+      return await syncUserSession(resUser);
     } finally {
       setLoading(false);
     }
@@ -208,58 +196,66 @@ export const AuthProvider = ({ children }) => {
   const loginWithGoogle = async () => {
     setLoading(true);
     try {
-      const resUser = await loginWithGoogleAuth();
-      let profile = await getUserProfileFromFirestore(resUser.uid);
+      const extra = Constants?.expoConfig?.extra || Constants?.manifest?.extra || {};
+      const webClientId =
+        extra.googleWebClientId || process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 
-      if (!profile) {
-        await setDoc(doc(db, 'users', resUser.uid), {
-          name: resUser.displayName || resUser.email?.split('@')[0] || 'User',
-          email: resUser.email?.toLowerCase(),
-          photoURL: resUser.photoURL || null,
-          photoUrl: resUser.photoURL || null,
-          role: 'student',
-          createdAt: new Date().toISOString(),
-        });
-        profile = await getUserProfileFromFirestore(resUser.uid);
+      const resUser = await loginWithGoogleAuth(webClientId);
+      if (!resUser?.uid) {
+        throw new Error('Google sign-in did not return a Firebase user.');
       }
 
-      const userRole = await resolveUserRole(resUser, profile);
-      const mergedUser = mergeUserData(resUser, profile, userRole);
+      const cleanEmail = (resUser.email || '').trim().toLowerCase();
+      const existingProfile = await getUserProfileFromFirestore(resUser.uid);
 
-      setUserProfile(profile);
-      setUser(mergedUser);
-      setRole(userRole);
-      return mergedUser;
+      if (!existingProfile) {
+        await setDoc(
+          doc(db, 'users', resUser.uid),
+          {
+            name: resUser.displayName || cleanEmail.split('@')[0] || 'User',
+            email: cleanEmail,
+            photoURL: resUser.photoURL || null,
+            photoUrl: resUser.photoURL || null,
+            role: isAdminEmail(cleanEmail) ? 'admin' : 'student',
+            createdAt: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+      }
+
+      return await syncUserSession(resUser);
     } finally {
       setLoading(false);
     }
   };
 
-  const loginWithGithub = async () => {
+  const loginWithGithub = async (tokenOrCredential) => {
     setLoading(true);
     try {
-      const resUser = await loginWithGithubAuth();
-      let profile = await getUserProfileFromFirestore(resUser.uid);
-
-      if (!profile) {
-        await setDoc(doc(db, 'users', resUser.uid), {
-          name: resUser.displayName || resUser.email?.split('@')[0] || 'User',
-          email: resUser.email?.toLowerCase(),
-          photoURL: resUser.photoURL || null,
-          photoUrl: resUser.photoURL || null,
-          role: 'student',
-          createdAt: new Date().toISOString(),
-        });
-        profile = await getUserProfileFromFirestore(resUser.uid);
+      const resUser = await loginWithGithubAuth(tokenOrCredential);
+      if (!resUser?.uid) {
+        throw new Error('GitHub sign-in did not return a Firebase user.');
       }
 
-      const userRole = await resolveUserRole(resUser, profile);
-      const mergedUser = mergeUserData(resUser, profile, userRole);
+      const cleanEmail = (resUser.email || '').trim().toLowerCase();
+      const existingProfile = await getUserProfileFromFirestore(resUser.uid);
 
-      setUserProfile(profile);
-      setUser(mergedUser);
-      setRole(userRole);
-      return mergedUser;
+      if (!existingProfile) {
+        await setDoc(
+          doc(db, 'users', resUser.uid),
+          {
+            name: resUser.displayName || cleanEmail.split('@')[0] || 'User',
+            email: cleanEmail,
+            photoURL: resUser.photoURL || null,
+            photoUrl: resUser.photoURL || null,
+            role: isAdminEmail(cleanEmail) ? 'admin' : 'student',
+            createdAt: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+      }
+
+      return await syncUserSession(resUser);
     } finally {
       setLoading(false);
     }
@@ -295,9 +291,5 @@ export const AuthProvider = ({ children }) => {
     logout,
   };
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

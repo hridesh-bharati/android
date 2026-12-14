@@ -1,9 +1,10 @@
 // src/dashboard/admin/examManagement/admin/pages/AdminExamResultView.js
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { StyleSheet, Text, View, ScrollView, TextInput, TouchableOpacity, ActivityIndicator, Image } from "react-native";
-import MaterialIcons from "react-native-vector-icons/MaterialIcons";
+import { LinearGradient } from "expo-linear-gradient";
+import { doc, getDoc, collection, query, where, getDocs, updateDoc } from "firebase/firestore";
 import { db } from "../../../../../services/firebase";
-import { doc, getDoc, collection, query, where, getDocs, updateDoc, increment } from "firebase/firestore";
+import { EG, es, normalizeExamCourse, toSafeText } from "../../context/examTheme";
 
 export default function AdminExamResultView({ route }) {
   const { studentExamId } = route.params;
@@ -11,37 +12,34 @@ export default function AdminExamResultView({ route }) {
   const [loading, setLoading] = useState(true);
   const [extraMarks, setExtraMarks] = useState({ attendance: 0, notes: 0 });
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const resSnap = await getDoc(doc(db, "studentExams", studentExamId));
       if (!resSnap.exists()) return alert("Record not found");
       const res = resSnap.data();
 
-      setExtraMarks({
-        attendance: res.attendanceMarks || 0,
-        notes: res.notesMarks || 0
-      });
+      setExtraMarks({ attendance: res.attendanceMarks || 0, notes: res.notesMarks || 0 });
 
       const [sS, eS, qS] = await Promise.all([
         getDoc(doc(db, "admissions", res.studentId)),
         getDoc(doc(db, "exams", res.examId)),
-        getDocs(query(collection(db, "examQuestions"), where("examId", "==", res.examId)))
+        getDocs(query(collection(db, "examQuestions"), where("examId", "==", res.examId))),
       ]);
 
-      setData({ 
-        result: res, 
-        student: sS.data(), 
-        exam: eS.data(), 
-        questions: qS.docs.map(d => ({ id: d.id, ...d.data() })) 
+      setData({
+        result: res,
+        student: sS.data(),
+        exam: eS.data(),
+        questions: qS.docs.map((d) => ({ id: d.id, ...d.data() })),
       });
-    } catch (err) { 
-      console.error(err); 
-    } finally { 
-      setLoading(false); 
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [studentExamId]);
 
-  useEffect(() => { fetchData(); }, [studentExamId]);
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const updateExtraMarks = async () => {
     try {
@@ -51,106 +49,107 @@ export default function AdminExamResultView({ route }) {
       });
       alert("Marks synced successfully!");
       fetchData();
-    } catch (err) { alert("Update failed"); }
+    } catch {
+      alert("Update failed");
+    }
   };
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#0284c7" />
-      </View>
+      <LinearGradient colors={EG.pageGradient} style={es.center}>
+        <ActivityIndicator size="large" color={EG.primary} />
+      </LinearGradient>
     );
   }
 
   const { result, student, exam, questions } = data;
   const totalObtained = (result?.score || 0) + Number(extraMarks.attendance) + Number(extraMarks.notes);
   const grandTotalMarks = (exam?.totalMarks || 0) + 30;
-  const percentage = ((totalObtained / grandTotalMarks) * 100).toFixed(1);
+  const percentage = ((totalObtained / (grandTotalMarks || 1)) * 100).toFixed(1);
 
   return (
-    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Header Profile Card */}
-      <View style={styles.profileCard}>
-        <Image source={{ uri: student?.photoUrl || "https://ui-avatars.com/api/?name=User" }} style={styles.avatar} />
-        <View style={{ flex: 1, marginHorizontal: 12 }}>
-          <Text style={styles.name}>{student?.name?.toUpperCase()}</Text>
-          <Text style={styles.courseReg}>{student?.course} | REG: {student?.regNo}</Text>
-        </View>
-        <View style={styles.scoreContainer}>
-          <Text style={styles.scoreObtained}>{totalObtained}</Text>
-          <Text style={styles.percentageText}>{percentage}%</Text>
-        </View>
-      </View>
-
-      {/* Internal Marks Sync */}
-      <View style={styles.internalCard}>
-        <View style={styles.internalInputGroup}>
-          <Text style={styles.internalLabel}>Attendance (10)</Text>
-          <TextInput 
-            style={styles.internalInput} 
-            keyboardType="numeric"
-            value={String(extraMarks.attendance)}
-            onChangeText={(val) => setExtraMarks({ ...extraMarks, attendance: Math.min(10, Number(val)) })}
+    <LinearGradient colors={EG.pageGradient} style={es.flex1}>
+      <ScrollView contentContainerStyle={es.scroll} showsVerticalScrollIndicator={false}>
+        <View style={[es.card, es.row, { marginBottom: 12 }]}>
+          <Image
+            source={{ uri: student?.photoUrl || "https://ui-avatars.com/api/?name=User" }}
+            style={[es.avatar, { width: 48, height: 48, borderRadius: 24 }]}
           />
+          <View style={{ flex: 1, marginHorizontal: 12 }}>
+            <Text style={es.title}>{toSafeText(student?.name).toUpperCase()}</Text>
+            <Text style={es.sub}>
+              {normalizeExamCourse(student?.course)} • REG: {toSafeText(student?.regNo)}
+            </Text>
+          </View>
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={styles.bigScore}>{totalObtained}</Text>
+            <Text style={styles.pctTxt}>{percentage}%</Text>
+          </View>
         </View>
-        <View style={styles.internalInputGroup}>
-          <Text style={styles.internalLabel}>Notes (20)</Text>
-          <TextInput 
-            style={styles.internalInput} 
-            keyboardType="numeric"
-            value={String(extraMarks.notes)}
-            onChangeText={(val) => setExtraMarks({ ...extraMarks, notes: Math.min(20, Number(val)) })}
-          />
-        </View>
-        <TouchableOpacity style={styles.syncBtn} onPress={updateExtraMarks}>
-          <Text style={styles.syncBtnText}>SYNC</Text>
-        </TouchableOpacity>
-      </View>
 
-      {/* Question Analysis List */}
-      <View style={styles.analysisSection}>
-        <Text style={styles.analysisHeader}>Assessment Breakdown</Text>
-        {questions.map((q, i) => {
-          const ansObj = result.answers?.[q.id];
-          const isCorrect = ansObj === q.correctAnswer;
-
-          return (
-            <View key={q.id} style={[styles.qItemCard, isCorrect ? styles.borderSuccess : styles.borderDanger]}>
-              <Text style={styles.qText}>Q{i + 1}. {q.question}</Text>
-              <View style={styles.qAnswerRow}>
-                <Text style={styles.ansSub}>Student: <Text style={{ fontWeight: '900', color: isCorrect ? '#10b981' : '#ef4444' }}>{ansObj || 'N/A'}</Text></Text>
-                <Text style={styles.ansSub}>Correct: <Text style={{ fontWeight: '900', color: '#0f172a' }}>{q.correctAnswer}</Text></Text>
-              </View>
+        <View style={[es.card, es.row, { gap: 10, marginBottom: 16 }]}>
+          {[
+            { label: "Attendance (10)", key: "attendance", max: 10 },
+            { label: "Notes (20)", key: "notes", max: 20 },
+          ].map((m) => (
+            <View key={m.key} style={{ flex: 1 }}>
+              <Text style={styles.markLbl}>{m.label}</Text>
+              <TextInput
+                style={[es.input, { height: 38, textAlign: "center" }]}
+                keyboardType="numeric"
+                value={String(extraMarks[m.key])}
+                onChangeText={(v) => setExtraMarks((prev) => ({ ...prev, [m.key]: Math.min(m.max, Number(v)) }))}
+              />
             </View>
-          );
-        })}
-      </View>
-    </ScrollView>
+          ))}
+          <TouchableOpacity style={styles.syncPill} onPress={updateExtraMarks} activeOpacity={0.85}>
+            <Text style={es.btnText}>SYNC</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <Text style={styles.secHdr}>Assessment Breakdown</Text>
+          {questions.map((q, i) => {
+            const rawAns = result?.answers?.[q.id];
+            const ansText = toSafeText(rawAns, "N/A");
+            const correctText = toSafeText(q.correctAnswer, "N/A");
+            const isCorrect =
+              typeof rawAns === "string" && typeof q.correctAnswer === "string"
+                ? rawAns === q.correctAnswer
+                : ansText === correctText;
+
+            return (
+              <View
+                key={q.id}
+                style={[es.card, { backgroundColor: isCorrect ? EG.successSoft : EG.dangerSoft }]}
+              >
+                <Text style={[es.title, { fontSize: 12.5, marginBottom: 6 }]}>
+                  Q{i + 1}. {toSafeText(q.question)}
+                </Text>
+                <View style={es.rowBetween}>
+                  <Text style={es.sub}>
+                    Student:{" "}
+                    <Text style={{ fontWeight: "900", color: isCorrect ? EG.success : EG.danger }}>
+                      {ansText}
+                    </Text>
+                  </Text>
+                  <Text style={es.sub}>
+                    Correct: <Text style={{ fontWeight: "900", color: EG.ink }}>{correctText}</Text>
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, backgroundColor: '#f8fafc', padding: 14 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  profileCard: { backgroundColor: '#fff', borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 12 },
-  avatar: { width: 50, height: 50, borderRadius: 8, backgroundColor: '#e2e8f0' },
-  name: { fontSize: 14, fontWeight: '900', color: '#0f172a' },
-  courseReg: { fontSize: 10, fontWeight: '700', color: '#64748b', marginTop: 2 },
-  scoreContainer: { alignItems: 'flex-end' },
-  scoreObtained: { fontSize: 18, fontWeight: '900', color: '#0284c7' },
-  percentageText: { fontSize: 11, fontWeight: '800', color: '#10b981' },
-  internalCard: { backgroundColor: '#fff', borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16 },
-  internalInputGroup: { flex: 1 },
-  internalLabel: { fontSize: 9, fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: 4 },
-  internalInput: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, height: 38, textAlign: 'center', fontWeight: '800' },
-  syncBtn: { backgroundColor: '#0f172a', height: 38, paddingHorizontal: 16, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 16 },
-  syncBtnText: { color: '#fff', fontSize: 11, fontWeight: '900' },
-  analysisSection: { gap: 8 },
-  analysisHeader: { fontSize: 12, fontWeight: '900', color: '#64748b', textTransform: 'uppercase', marginBottom: 4 },
-  qItemCard: { backgroundColor: '#fff', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#e2e8f0', borderLeftWidth: 4 },
-  borderSuccess: { borderLeftColor: '#10b981' },
-  borderDanger: { borderLeftColor: '#ef4444' },
-  qText: { fontSize: 12, fontWeight: '800', color: '#0f172a', marginBottom: 6 },
-  qAnswerRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#f1f5f9', paddingTop: 6 },
-  ansSub: { fontSize: 10, color: '#64748b', fontWeight: '700' }
+  bigScore: { fontSize: 18, fontWeight: "900", color: EG.primary },
+  pctTxt: { fontSize: 11, fontWeight: "800", color: EG.success },
+  markLbl: { fontSize: 9.5, fontWeight: "800", color: EG.muted, textTransform: "uppercase", marginBottom: 4 },
+  syncPill: { backgroundColor: EG.primary, height: 38, paddingHorizontal: 16, borderRadius: 999, justifyContent: "center", alignItems: "center", marginTop: 18 },
+  secHdr: { fontSize: 11.5, fontWeight: "900", color: EG.muted, textTransform: "uppercase", marginBottom: 2 },
 });

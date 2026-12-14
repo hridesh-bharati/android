@@ -1,13 +1,25 @@
 // src/dashboard/admin/examManagement/admin/pages/AdminAddQuestions.js
 import React, { useState, useEffect } from "react";
-import { 
-  StyleSheet, Text, View, TextInput, TouchableOpacity, 
-  ScrollView, ActivityIndicator, Alert, Modal 
-} from "react-native";
+import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
-import { db } from "../../../../../services/firebase";
 import { collection, query, where, getDocs, doc, writeBatch, serverTimestamp } from "firebase/firestore";
+import { db } from "../../../../../services/firebase";
 import { useExam } from "../../context/ExamProvider";
+import { EG, es, normalizeExamCourse, toSafeText } from "../../context/examTheme";
+
+const EMPTY_Q = {
+  question: "",
+  type: "mcq",
+  language: "javascript",
+  optionA: "",
+  optionB: "",
+  optionC: "",
+  optionD: "",
+  correctAnswer: "A",
+  marks: 1,
+  sampleCode: "",
+};
 
 export default function AdminAddQuestions({ route, navigation }) {
   const { examId } = route.params;
@@ -17,80 +29,63 @@ export default function AdminAddQuestions({ route, navigation }) {
   const [loading, setLoading] = useState(true);
   const [fetching, setFetching] = useState(false);
   const [editingId, setEditingId] = useState(null);
-
-  const [q, setQ] = useState({
-    question: "",
-    type: "mcq",
-    language: "javascript",
-    optionA: "", optionB: "", optionC: "", optionD: "",
-    correctAnswer: "A",
-    marks: 1,
-    sampleCode: ""
-  });
-
-  const resetForm = () => {
-    setQ({
-      question: "", type: "mcq", language: "javascript",
-      optionA: "", optionB: "", optionC: "", optionD: "",
-      correctAnswer: "A", marks: 1, sampleCode: ""
-    });
-    setEditingId(null);
-  };
+  const [q, setQ] = useState(EMPTY_Q);
 
   useEffect(() => {
-    const foundExam = exams.find(e => e.id === examId);
-    setExam(foundExam);
-
-    const fetchQs = async () => {
-      try {
-        const snap = await getDocs(query(collection(db, "examQuestions"), where("examId", "==", examId)));
-        setList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-      } catch (err) { 
-        console.error(err); 
-      } finally { 
-        setLoading(false); 
-      }
-    };
-    fetchQs();
+    setExam(exams.find((e) => e.id === examId));
+    getDocs(query(collection(db, "examQuestions"), where("examId", "==", examId)))
+      .then((snap) => setList(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
+      .finally(() => setLoading(false));
   }, [examId, exams]);
 
+  const courseKey = normalizeExamCourse(exam?.course);
+
   const fetchFromMasterBank = async () => {
-    if (!exam?.course) return alert("Course not found!");
+    if (!courseKey) return alert("Course not found!");
     setFetching(true);
     try {
-      const qry = query(collection(db, "masterQuestions"), where("course", "==", exam.course));
-      const snap = await getDocs(qry);
-      const masterData = snap.docs.map(d => {
+      const snap = await getDocs(query(collection(db, "masterQuestions"), where("course", "==", courseKey)));
+      const masterData = snap.docs.map((d) => {
         const { id, ...rest } = d.data();
         return rest;
       });
-      if (masterData.length === 0) {
-        Alert.alert("Notice", `No questions found in Master Bank for: ${exam.course}`);
+      if (!masterData.length) {
+        Alert.alert("Notice", `No questions found in Master Bank for: ${courseKey}`);
       } else {
         setList(masterData);
         Alert.alert("Success", `${masterData.length} Questions imported! Save to apply changes.`);
       }
-    } catch (err) { 
-      Alert.alert("Fetch Error", err.message); 
-    } finally { 
-      setFetching(false); 
+    } catch (err) {
+      Alert.alert("Fetch Error", err.message);
+    } finally {
+      setFetching(false);
     }
   };
 
   const handleAddOrUpdate = () => {
-    if (!q.question) return alert("Question is required!");
-    if (q.type === 'mcq' && (!q.optionA || !q.optionB)) {
+    const qText = toSafeText(q.question).trim();
+    if (!qText) return alert("Question is required!");
+    if (q.type === "mcq" && (!toSafeText(q.optionA).trim() || !toSafeText(q.optionB).trim())) {
       return alert("MCQ needs at least 2 options!");
     }
-    if (q.type === 'programming' && q.marks <= 1) {
-      q.marks = 10;
-    }
+    const normalizedItem = {
+      ...q,
+      question: qText,
+      optionA: toSafeText(q.optionA),
+      optionB: toSafeText(q.optionB),
+      optionC: toSafeText(q.optionC),
+      optionD: toSafeText(q.optionD),
+      correctAnswer: toSafeText(q.correctAnswer, "A").toUpperCase(),
+      marks: q.type === "programming" && Number(q.marks) <= 1 ? 10 : Number(q.marks) || 1,
+    };
 
-    setList(editingId !== null
-      ? list.map((item, i) => (i === editingId ? { ...q } : item))
-      : [...list, { ...q }]
+    setList(
+      editingId !== null
+        ? list.map((item, i) => (i === editingId ? normalizedItem : item))
+        : [...list, normalizedItem]
     );
-    resetForm();
+    setQ(EMPTY_Q);
+    setEditingId(null);
   };
 
   const handleFinalSave = async () => {
@@ -105,191 +100,193 @@ export default function AdminAddQuestions({ route, navigation }) {
             setLoading(true);
             try {
               let batch = writeBatch(db);
-              const oldExamQs = await getDocs(query(collection(db, "examQuestions"), where("examId", "==", examId)));
-              oldExamQs.forEach(d => batch.delete(d.ref));
-
-              const oldMasterQs = await getDocs(query(collection(db, "masterQuestions"), where("course", "==", exam.course)));
-              oldMasterQs.forEach(d => batch.delete(d.ref));
-
+              const [oldExamQs, oldMasterQs] = await Promise.all([
+                getDocs(query(collection(db, "examQuestions"), where("examId", "==", examId))),
+                getDocs(query(collection(db, "masterQuestions"), where("course", "==", courseKey))),
+              ]);
+              oldExamQs.forEach((d) => batch.delete(d.ref));
+              oldMasterQs.forEach((d) => batch.delete(d.ref));
               await batch.commit();
+
               batch = writeBatch(db);
-
               list.forEach((item) => {
-                const examQRef = doc(collection(db, "examQuestions"));
-                batch.set(examQRef, { ...item, examId, updatedAt: serverTimestamp() });
-
-                const masterRef = doc(collection(db, "masterQuestions"));
-                batch.set(masterRef, { ...item, course: exam.course, updatedAt: serverTimestamp() });
+                batch.set(doc(collection(db, "examQuestions")), { ...item, examId, updatedAt: serverTimestamp() });
+                batch.set(doc(collection(db, "masterQuestions")), { ...item, course: courseKey, updatedAt: serverTimestamp() });
               });
-
               await batch.commit();
+
               Alert.alert("Success", "Exam and Master Bank Updated!");
               navigation.goBack();
-            } catch (err) { 
-              Alert.alert("Save Error", err.message); 
-            } finally { 
-              setLoading(false); 
+            } catch (err) {
+              Alert.alert("Save Error", err.message);
+            } finally {
+              setLoading(false);
             }
-          }
-        }
+          },
+        },
       ]
     );
   };
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#0284c7" />
-      </View>
+      <LinearGradient colors={EG.pageGradient} style={es.center}>
+        <ActivityIndicator size="large" color={EG.primary} />
+      </LinearGradient>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      <View style={styles.headerBar}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <MaterialIcons name="arrow-back" size={22} color="#0f172a" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>Builder: {exam?.title}</Text>
-        <TouchableOpacity style={styles.importBtn} onPress={fetchFromMasterBank} disabled={fetching}>
-          <Text style={styles.importBtnText}>{fetching ? "..." : "IMPORT"}</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Question Form Card */}
-      <View style={styles.card}>
-        <Text style={styles.sectionLabel}>{editingId !== null ? "Edit Question" : "New Question"}</Text>
-
-        <View style={styles.typeRow}>
-          <TouchableOpacity 
-            style={[styles.typeBtn, q.type === 'mcq' && styles.typeBtnActive]}
-            onPress={() => setQ({ ...q, type: 'mcq', marks: 1 })}
-          >
-            <Text style={[styles.typeText, q.type === 'mcq' && styles.typeTextActive]}>MCQ</Text>
+    <LinearGradient colors={EG.pageGradient} style={es.flex1}>
+      <ScrollView contentContainerStyle={es.scroll} showsVerticalScrollIndicator={false}>
+        <View style={[es.rowBetween, { marginBottom: 14 }]}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconPill} activeOpacity={0.75}>
+            <MaterialIcons name="arrow-back" size={20} color={EG.ink} />
           </TouchableOpacity>
-          <TouchableOpacity 
-            style={[styles.typeBtn, q.type === 'programming' && styles.typeBtnActive]}
-            onPress={() => setQ({ ...q, type: 'programming', marks: 10 })}
-          >
-            <Text style={[styles.typeText, q.type === 'programming' && styles.typeTextActive]}>Programming</Text>
+          <Text style={[es.title, { flex: 1, marginHorizontal: 10 }]} numberOfLines={1}>
+            Builder: {toSafeText(exam?.title)}
+          </Text>
+          <TouchableOpacity style={styles.importPill} onPress={fetchFromMasterBank} disabled={fetching} activeOpacity={0.8}>
+            <Text style={styles.importText}>{fetching ? "..." : "IMPORT"}</Text>
           </TouchableOpacity>
         </View>
 
-        <TextInput
-          style={styles.textArea}
-          placeholder="Enter Question Statement..."
-          placeholderTextColor="#94a3b8"
-          value={q.question}
-          onChangeText={val => setQ({ ...q, question: val })}
-          multiline
-          numberOfLines={3}
-        />
+        <View style={[es.card, { marginBottom: 16, gap: 10 }]}>
+          <Text style={styles.secLbl}>{editingId !== null ? "Edit Question" : "New Question"}</Text>
 
-        {q.type === 'mcq' && (
-          <View style={styles.mcqGrid}>
-            {['A', 'B', 'C', 'D'].map(opt => (
-              <TextInput
-                key={opt}
-                style={styles.mcqInput}
-                placeholder={`Option ${opt}`}
-                placeholderTextColor="#94a3b8"
-                value={q[`option${opt}`]}
-                onChangeText={val => setQ({ ...q, [`option${opt}`]: val })}
-              />
-            ))}
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {[
+              { id: "mcq", label: "MCQ", marks: 1 },
+              { id: "programming", label: "Programming", marks: 10 },
+            ].map((t) => {
+              const active = q.type === t.id;
+              return (
+                <TouchableOpacity
+                  key={t.id}
+                  style={[styles.typePill, active && { backgroundColor: EG.primary }]}
+                  onPress={() => setQ({ ...q, type: t.id, marks: t.marks })}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.typeText, active && { color: EG.white }]}>{t.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
-        )}
 
-        <View style={styles.rowInputs}>
-          {q.type === 'mcq' && (
-            <View style={{ flex: 1 }}>
-              <Text style={styles.subLabel}>Correct Ans</Text>
-              <TextInput
-                style={styles.inputSmall}
-                value={q.correctAnswer}
-                onChangeText={val => setQ({ ...q, correctAnswer: val.toUpperCase() })}
-                maxLength={1}
-              />
+          <TextInput
+            style={[es.input, styles.area]}
+            placeholder="Enter Question Statement..."
+            placeholderTextColor={EG.placeholder}
+            value={toSafeText(q.question)}
+            onChangeText={(v) => setQ({ ...q, question: v })}
+            multiline
+          />
+
+          {q.type === "mcq" && (
+            <View style={styles.mcqGrid}>
+              {["A", "B", "C", "D"].map((opt) => (
+                <TextInput
+                  key={opt}
+                  style={[es.input, { width: "48.5%", height: 38 }]}
+                  placeholder={`Option ${opt}`}
+                  placeholderTextColor={EG.placeholder}
+                  value={toSafeText(q[`option${opt}`])}
+                  onChangeText={(v) => setQ({ ...q, [`option${opt}`]: v })}
+                />
+              ))}
             </View>
           )}
-          <View style={{ flex: 1 }}>
-            <Text style={styles.subLabel}>Marks</Text>
-            <TextInput
-              style={styles.inputSmall}
-              value={String(q.marks)}
-              keyboardType="numeric"
-              onChangeText={val => setQ({ ...q, marks: Number(val) })}
-            />
-          </View>
-        </View>
 
-        <TouchableOpacity style={styles.actionBtn} onPress={handleAddOrUpdate}>
-          <Text style={styles.actionBtnText}>{editingId !== null ? "UPDATE IN LIST" : "ADD TO LIST"}</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Question Bank List */}
-      <View style={styles.listSection}>
-        <View style={styles.listHeader}>
-          <Text style={styles.listTitle}>Question Bank ({list.length})</Text>
-          {list.length > 0 && (
-            <TouchableOpacity style={styles.finalSaveBtn} onPress={handleFinalSave}>
-              <Text style={styles.finalSaveText}>FINAL SAVE</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {list.map((item, i) => (
-          <View key={i} style={styles.qCard}>
-            <View style={styles.qCardHeader}>
-              <Text style={styles.qBadge}>{item.type.toUpperCase()} | {item.marks}M</Text>
-              <View style={styles.qActions}>
-                <TouchableOpacity onPress={() => { setEditingId(i); setQ(item); }}>
-                  <MaterialIcons name="edit" size={16} color="#0284c7" />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setList(list.filter((_, idx) => idx !== i))}>
-                  <MaterialIcons name="delete" size={16} color="#ef4444" />
-                </TouchableOpacity>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            {q.type === "mcq" && (
+              <View style={{ flex: 1 }}>
+                <Text style={styles.miniLbl}>Correct Ans</Text>
+                <TextInput
+                  style={[es.input, { height: 38, textAlign: "center" }]}
+                  value={toSafeText(q.correctAnswer)}
+                  onChangeText={(v) => setQ({ ...q, correctAnswer: v.toUpperCase() })}
+                  maxLength={1}
+                />
               </View>
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.miniLbl}>Marks</Text>
+              <TextInput
+                style={[es.input, { height: 38, textAlign: "center" }]}
+                value={toSafeText(q.marks)}
+                keyboardType="numeric"
+                onChangeText={(v) => setQ({ ...q, marks: Number(v) })}
+              />
             </View>
-            <Text style={styles.qText}>{i + 1}. {item.question}</Text>
           </View>
-        ))}
-      </View>
-    </ScrollView>
+
+          <TouchableOpacity style={es.btn} onPress={handleAddOrUpdate} activeOpacity={0.85}>
+            <Text style={es.btnText}>{editingId !== null ? "UPDATE IN LIST" : "ADD TO LIST"}</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <View style={es.rowBetween}>
+            <Text style={es.title}>Question Bank ({list.length})</Text>
+            {list.length > 0 && (
+              <TouchableOpacity style={styles.savePill} onPress={handleFinalSave} activeOpacity={0.85}>
+                <Text style={styles.savePillText}>FINAL SAVE</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {list.map((item, i) => (
+            <View key={item.id || i} style={es.card}>
+              <View style={[es.rowBetween, { marginBottom: 6 }]}>
+                <Text style={styles.qBadge}>
+                  {toSafeText(item.type, "MCQ").toUpperCase()} • {toSafeText(item.marks, 1)}M
+                </Text>
+                <View style={[es.row, { gap: 12 }]}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setEditingId(i);
+                      setQ({
+                        ...EMPTY_Q,
+                        ...item,
+                        question: toSafeText(item.question),
+                        optionA: toSafeText(item.optionA),
+                        optionB: toSafeText(item.optionB),
+                        optionC: toSafeText(item.optionC),
+                        optionD: toSafeText(item.optionD),
+                        correctAnswer: toSafeText(item.correctAnswer, "A"),
+                      });
+                    }}
+                  >
+                    <MaterialIcons name="edit" size={17} color={EG.primary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => setList(list.filter((_, idx) => idx !== i))}>
+                    <MaterialIcons name="delete-outline" size={18} color={EG.danger} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+              <Text style={styles.qBody}>
+                {i + 1}. {toSafeText(item.question)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, backgroundColor: '#f8fafc', padding: 14 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  headerBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  headerTitle: { fontSize: 14, fontWeight: '900', color: '#0f172a', flex: 1, marginHorizontal: 8 },
-  importBtn: { backgroundColor: '#f59e0b', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 },
-  importBtnText: { color: '#fff', fontSize: 10, fontWeight: '900' },
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16 },
-  sectionLabel: { fontSize: 11, fontWeight: '900', color: '#64748b', textTransform: 'uppercase', marginBottom: 8 },
-  typeRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  typeBtn: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1' },
-  typeBtnActive: { backgroundColor: '#0284c7', borderColor: '#0284c7' },
-  typeText: { fontSize: 11, fontWeight: '800', color: '#64748b' },
-  typeTextActive: { color: '#fff' },
-  textArea: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, padding: 10, fontSize: 12, fontWeight: '600', color: '#0f172a', height: 80, textAlignVertical: 'top', marginBottom: 10 },
-  mcqGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  mcqInput: { width: '48%', backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, height: 38, paddingHorizontal: 8, fontSize: 11, fontWeight: '700' },
-  rowInputs: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-  subLabel: { fontSize: 9, fontWeight: '800', color: '#64748b', marginBottom: 2, textTransform: 'uppercase' },
-  inputSmall: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, height: 38, textAlign: 'center', fontWeight: '800' },
-  actionBtn: { backgroundColor: '#0284c7', height: 44, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  actionBtnText: { color: '#fff', fontSize: 12, fontWeight: '900' },
-  listSection: { gap: 8 },
-  listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  listTitle: { fontSize: 13, fontWeight: '900', color: '#0f172a' },
-  finalSaveBtn: { backgroundColor: '#0f172a', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 },
-  finalSaveText: { color: '#fff', fontSize: 10, fontWeight: '900' },
-  qCard: { backgroundColor: '#fff', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#e2e8f0' },
-  qCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  qBadge: { fontSize: 9, fontWeight: '900', color: '#0284c7', backgroundColor: '#e0f2fe', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  qActions: { flexDirection: 'row', gap: 10 },
-  qText: { fontSize: 12, fontWeight: '800', color: '#0f172a' }
+  iconPill: { width: 34, height: 34, borderRadius: 17, backgroundColor: EG.card, justifyContent: "center", alignItems: "center" },
+  importPill: { backgroundColor: EG.amberSoft, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  importText: { color: EG.amber, fontSize: 10, fontWeight: "900" },
+  secLbl: { fontSize: 11, fontWeight: "900", color: EG.muted, textTransform: "uppercase" },
+  typePill: { flex: 1, paddingVertical: 8, alignItems: "center", borderRadius: 999, backgroundColor: EG.tint },
+  typeText: { fontSize: 11, fontWeight: "800", color: EG.sub },
+  area: { height: 78, paddingTop: 10, textAlignVertical: "top" },
+  mcqGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8 },
+  miniLbl: { fontSize: 9.5, fontWeight: "800", color: EG.muted, marginBottom: 4, textTransform: "uppercase" },
+  savePill: { backgroundColor: EG.primary, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999 },
+  savePillText: { color: EG.white, fontSize: 10, fontWeight: "900" },
+  qBadge: { fontSize: 9.5, fontWeight: "900", color: EG.primary, backgroundColor: EG.pill, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  qBody: { fontSize: 12.5, fontWeight: "800", color: EG.ink },
 });
