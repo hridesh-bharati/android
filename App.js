@@ -1,24 +1,22 @@
 // App.js
-import React, { useEffect, useRef, useContext } from 'react'; // useContext add karo
-import { StatusBar, StyleSheet, Platform, View, LogBox } from 'react-native';
+import React, { useEffect, useRef, useContext } from 'react';
+import { StatusBar, StyleSheet, Platform, View, Text, LogBox } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import Toast from 'react-native-toast-message';
 
-import { AuthProvider, AuthContext } from './src/context/AuthContext'; // AuthContext import karo
+import { AuthProvider, AuthContext } from './src/context/AuthContext';
 import { NotificationProvider } from './src/context/NotificationContext';
 import AppNavigator from './src/navigation/AppNavigator';
-import { registerForPushNotificationsAsync } from './src/services/pushNotificationService'; // yeh import karo
+import { registerForPushNotificationsAsync } from './src/services/pushNotificationService';
 
 LogBox.ignoreLogs([
   'expo-notifications: Android Push notifications',
   'functionality provided by expo-notifications was removed from Expo Go',
 ]);
-
-const isExpoGo =
-  Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -30,15 +28,73 @@ Notifications.setNotificationHandler({
   }),
 });
 
+const TOAST_VARIANTS = {
+  success: {
+    bg: '#ECFDF5',
+    border: '#10B981',
+    iconBg: '#10B981',
+    icon: 'check-circle',
+    titleColor: '#065F46',
+    msgColor: '#047857',
+  },
+  info: {
+    bg: '#E0F2FE',
+    border: '#0284C7',
+    iconBg: '#0284C7',
+    icon: 'info',
+    titleColor: '#075985',
+    msgColor: '#0369A1',
+  },
+  error: {
+    bg: '#FEF2F2',
+    border: '#EF4444',
+    iconBg: '#EF4444',
+    icon: 'error',
+    titleColor: '#991B1B',
+    msgColor: '#B91C1C',
+  },
+};
+
+function ColorfulToastCard({ variantKey, text1, text2 }) {
+  const v = TOAST_VARIANTS[variantKey] || TOAST_VARIANTS.info;
+  return (
+    <View
+      style={[
+        styles.toastCard,
+        { backgroundColor: v.bg, borderLeftColor: v.border },
+      ]}
+    >
+      <View style={[styles.toastIconBadge, { backgroundColor: v.iconBg }]}>
+        <MaterialIcons name={v.icon} size={18} color="#FFFFFF" />
+      </View>
+      <View style={styles.toastTextWrap}>
+        {text1 ? (
+          <Text style={[styles.toastTitle, { color: v.titleColor }]} numberOfLines={1}>
+            {text1}
+          </Text>
+        ) : null}
+        {text2 ? (
+          <Text style={[styles.toastMsg, { color: v.msgColor }]} numberOfLines={2}>
+            {text2}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const toastConfig = {
+  success: (props) => <ColorfulToastCard variantKey="success" {...props} />,
+  info: (props) => <ColorfulToastCard variantKey="info" {...props} />,
+  error: (props) => <ColorfulToastCard variantKey="error" {...props} />,
+};
+
 function MainApp() {
   const insets = useSafeAreaInsets();
   const notificationListener = useRef(null);
   const responseListener = useRef(null);
-  const { user } = useContext(AuthContext) || {}; // user nikalo
+  const { user } = useContext(AuthContext) || {};
 
-  // ============================================================
-  // YEH NAYA EFFECT HAI: Login hone par push token save karo
-  // ============================================================
   useEffect(() => {
     if (user?.uid) {
       registerForPushNotificationsAsync(user.uid)
@@ -130,6 +186,15 @@ function MainApp() {
         translucent={true}
       />
       <AppNavigator />
+      <View
+        style={[
+          styles.toastLayer,
+          { top: (insets.top || StatusBar.currentHeight || 24) + 6 },
+        ]}
+        pointerEvents="box-none"
+      >
+        <Toast config={toastConfig} topOffset={0} />
+      </View>
     </View>
   );
 }
@@ -140,9 +205,6 @@ export default function App() {
       <AuthProvider>
         <NotificationProvider>
           <MainApp />
-          <View style={styles.toastLayer} pointerEvents="box-none">
-            <Toast />
-          </View>
         </NotificationProvider>
       </AuthProvider>
     </SafeAreaProvider>
@@ -152,8 +214,45 @@ export default function App() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#ffffff' },
   toastLayer: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 9999,
-    elevation: 20,
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    zIndex: 99999,
+    elevation: 999,
+  },
+  toastCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 13,
+    borderRadius: 14,
+    borderLeftWidth: 5,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    elevation: 8,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    gap: 10,
+  },
+  toastIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toastTextWrap: {
+    flex: 1,
+  },
+  toastTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  toastMsg: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 1,
   },
 });

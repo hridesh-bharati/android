@@ -25,7 +25,7 @@ export default function PopularCourses() {
     },
     {
       title: 'ADCA+',
-      image: require('../../assets/education.png'),
+      image: require('../../assets/education.webp'),
       bgTint: '#f5f2fd',
       blobColor: '#e0d6fa',
     },
@@ -37,7 +37,7 @@ export default function PopularCourses() {
     },
     {
       title: 'Python',
-      image: require('../../assets/python.png'),
+      image: require('../../assets/python.webp'),
       bgTint: '#fffbeb',
       blobColor: '#fde68a',
     },

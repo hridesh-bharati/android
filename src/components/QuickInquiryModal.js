@@ -9,15 +9,15 @@ import {
   Modal,
   Pressable,
   Alert,
-  ActivityIndicator,
+  Linking,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { COLORS } from '../constants/theme';
-import { db } from '../services/firebase';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 
 const ACCENT = COLORS?.secondary || '#0284c7';
+const WA_PHONE = '919918151032';
 const INITIAL_FORM = { name: '', phone: '', message: '' };
+
 const FIELDS = [
   { key: 'name', label: 'Full Name', placeholder: 'Enter your name' },
   {
@@ -39,17 +39,18 @@ const FIELDS = [
 export default function QuickInquiryModal() {
   const [visible, setVisible] = useState(false);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [loading, setLoading] = useState(false);
 
-  const closeModal = () => {
-    if (!loading) setVisible(false);
+  const closeModal = () => setVisible(false);
+
+  const setField = (key, value) => {
+    const cleaned = key === 'phone' ? value.replace(/\D/g, '') : value;
+    setForm((prev) => ({ ...prev, [key]: cleaned }));
   };
 
-  const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
-
-  const handleSubmit = async () => {
+  const handleSend = async () => {
     const name = form.name.trim();
     const phone = form.phone.trim();
+    const note = form.message.trim();
 
     if (!name || !phone) {
       return Alert.alert('Error', 'Please enter your name and phone number.');
@@ -58,25 +59,23 @@ export default function QuickInquiryModal() {
       return Alert.alert('Error', 'Please enter a valid 10-digit mobile number.');
     }
 
-    setLoading(true);
-    try {
-      await addDoc(collection(db, 'inquiries'), {
-        name,
-        phone,
-        message: form.message.trim() || 'No specific query provided',
-        status: 'pending',
-        createdAt: serverTimestamp(),
-      });
+    const text = [
+      `Name: ${name}`,
+      `Phone: ${phone}`,
+      note ? `Message: ${note}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
 
-      Alert.alert('Success!', 'Thank you! Our counselor will call you back shortly.');
-      setForm(INITIAL_FORM);
-      setVisible(false);
-    } catch (error) {
-      console.error('Error submitting inquiry:', error);
-      Alert.alert('Error', 'Failed to submit inquiry. Please try again.');
-    } finally {
-      setLoading(false);
+    const url = `https://wa.me/${WA_PHONE}?text=${encodeURIComponent(text)}`;
+    const supported = await Linking.canOpenURL(url).catch(() => false);
+    if (!supported) {
+      return Alert.alert('Error', 'WhatsApp not installed on this device.');
     }
+
+    await Linking.openURL(url);
+    setForm(INITIAL_FORM);
+    closeModal();
   };
 
   return (
@@ -102,7 +101,7 @@ export default function QuickInquiryModal() {
             <View style={styles.header}>
               <View>
                 <Text style={styles.title}>Quick Enquiry</Text>
-                <Text style={styles.subtitle}>Callback from Drishtee</Text>
+                <Text style={styles.subtitle}>Send directly on WhatsApp</Text>
               </View>
               <TouchableOpacity onPress={closeModal} style={styles.closeBtn}>
                 <MaterialIcons name="close" size={16} color="#64748b" />
@@ -128,19 +127,12 @@ export default function QuickInquiryModal() {
               ))}
 
               <TouchableOpacity
-                style={[styles.submitBtn, loading && styles.disabledBtn]}
+                style={styles.submitBtn}
                 activeOpacity={0.8}
-                onPress={handleSubmit}
-                disabled={loading}
+                onPress={handleSend}
               >
-                {loading ? (
-                  <ActivityIndicator color="#ffffff" size="small" />
-                ) : (
-                  <>
-                    <Text style={styles.submitText}>Request Callback</Text>
-                    <MaterialIcons name="arrow-forward" size={15} color="#ffffff" />
-                  </>
-                )}
+                <MaterialIcons name="chat" size={16} color="#ffffff" />
+                <Text style={styles.submitText}>Send on WhatsApp</Text>
               </TouchableOpacity>
             </View>
           </Pressable>
@@ -228,15 +220,14 @@ const styles = StyleSheet.create({
   },
   textArea: { height: 62, textAlignVertical: 'top' },
   submitBtn: {
-    backgroundColor: ACCENT,
+    backgroundColor: '#16a34a',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     paddingVertical: 10,
     borderRadius: 10,
     marginTop: 4,
-    gap: 5,
+    gap: 6,
   },
-  disabledBtn: { opacity: 0.7 },
   submitText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
 });

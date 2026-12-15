@@ -12,8 +12,9 @@ import {
   ActivityIndicator,
   Image,
   Alert,
-  Platform,
+  StatusBar,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import MaterialIcons from "react-native-vector-icons/MaterialIcons";
 import * as ImagePicker from "expo-image-picker";
 import { doc, updateDoc, serverTimestamp } from "firebase/firestore";
@@ -23,53 +24,49 @@ import { uploadToCloudinary } from "../../../services/cloudinary";
 import { useAuth } from "../../../context/AuthContext";
 
 const C = {
-  primary: "#0284c7",
-  dark: "#071e3d",
-  success: "#10b981",
+  primary: "#1a73e8",
+  primarySoft: "#e8f0fe",
+  dark: "#1f2937",
+  success: "#1e8e3e",
   white: "#ffffff",
-  border: "rgba(255, 255, 255, 0.8)",
-  gray: "#64748b",
-  bg: "#f0f6ff",
-  lightBg: "rgba(255, 255, 255, 0.9)",
-  danger: "#ef4444",
+  gray: "#5f6368",
+  bg: "#eaf2ff",
+  danger: "#d93025",
+  black: "#000000",
 };
+
+const getInitialForm = (user, userProfile) => ({
+  name: userProfile?.name || user?.displayName || "",
+  phone: userProfile?.phone || "",
+  about: userProfile?.about || "",
+  photoURL:
+    userProfile?.photoURL ||
+    userProfile?.photoUrl ||
+    user?.photoURL ||
+    user?.photoUrl ||
+    "",
+});
 
 export default function AdminProfile() {
   const { user, userProfile, isAdmin } = useAuth();
   const [loading, setLoading] = useState({ saving: false, img: false });
   const [edit, setEdit] = useState(false);
-  const [form, setForm] = useState({
-    name: "",
-    phone: "",
-    about: "",
-    photoURL: "",
-  });
+  const [form, setForm] = useState(() => getInitialForm(user, userProfile));
 
   const isUserAdmin =
     isAdmin || user?.email?.toLowerCase() === "hridesh027@gmail.com";
 
-  // ✅ Sync form when user/profile updates
   useEffect(() => {
     if (user || userProfile) {
-      setForm({
-        name: userProfile?.name || user?.displayName || "",
-        phone: userProfile?.phone || "",
-        about: userProfile?.about || "",
-        photoURL:
-          userProfile?.photoURL ||
-          userProfile?.photoUrl ||
-          user?.photoURL ||
-          user?.photoUrl ||
-          "",
-      });
+      setForm(getInitialForm(user, userProfile));
     }
   }, [userProfile, user]);
 
-  // ✅ Unauthorized screen
   if (!user || !isUserAdmin) {
     return (
       <View style={styles.center}>
-        <MaterialIcons name="lock-outline" size={48} color={C.danger} />
+        <StatusBar barStyle="dark-content" backgroundColor={C.bg} />
+        <MaterialIcons name="lock-outline" size={44} color={C.danger} />
         <Text style={styles.unauthTitle}>Unauthorized Access</Text>
         <Text style={styles.unauthSub}>
           Please log in with an administrator account.
@@ -78,18 +75,12 @@ export default function AdminProfile() {
     );
   }
 
-  const getOptimizedUrl = (url) => {
-    if (!url) return "https://ui-avatars.com/api/?name=Admin&background=random";
-    return url;
-  };
+  const avatarUri =
+    form.photoURL || "https://ui-avatars.com/api/?name=Admin&background=1a73e8&color=fff";
 
-  // ✅ Pick image from gallery (mobile only)
   const pickImageNative = async () => {
     try {
-      // Request permission
-      const { status } =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== "granted") {
         Alert.alert(
           "Permission Required",
@@ -98,7 +89,6 @@ export default function AdminProfile() {
         return;
       }
 
-      // Launch picker (new API — no MediaTypeOptions)
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: true,
@@ -107,31 +97,20 @@ export default function AdminProfile() {
       });
 
       if (result.canceled || !result.assets?.length) return;
-
-      const asset = result.assets[0];
-      await uploadImg(asset.uri, asset.mimeType);
+      await uploadImg(result.assets[0].uri, result.assets[0].mimeType);
     } catch (e) {
-      console.error("Image picker error:", e);
       Alert.alert("Error", "Could not open image picker.");
     }
   };
 
-  // ✅ Upload to Cloudinary + update Firestore + Firebase Auth
   const uploadImg = async (uri, mimeType) => {
     setLoading((p) => ({ ...p, img: true }));
     try {
       const result = await uploadToCloudinary(uri, mimeType);
-
-      if (!result.success) {
-        throw new Error(result.error || "Upload failed");
-      }
+      if (!result.success) throw new Error(result.error || "Upload failed");
 
       const secureUrl = result.url;
-
-      // Update Firestore
       await updateDoc(doc(db, "users", user.uid), { photoURL: secureUrl });
-
-      // Update Firebase Auth profile
       if (auth.currentUser) {
         await updateProfile(auth.currentUser, { photoURL: secureUrl });
       }
@@ -139,19 +118,12 @@ export default function AdminProfile() {
       setForm((prev) => ({ ...prev, photoURL: secureUrl }));
       Alert.alert("Success", "Profile photo updated successfully!");
     } catch (e) {
-      console.error("Upload error:", e);
       Alert.alert("Error", e.message || "Image upload failed");
     } finally {
       setLoading((p) => ({ ...p, img: false }));
     }
   };
 
-  const triggerPicker = () => {
-    if (!edit) return;
-    pickImageNative();
-  };
-
-  // ✅ Save profile to Firestore + Firebase Auth
   const saveProfile = async () => {
     setLoading((p) => ({ ...p, saving: true }));
     try {
@@ -159,84 +131,59 @@ export default function AdminProfile() {
         ...form,
         updatedAt: serverTimestamp(),
       });
-
       if (auth.currentUser) {
         await updateProfile(auth.currentUser, { displayName: form.name });
       }
-
       setEdit(false);
       Alert.alert("Success", "Profile saved successfully!");
     } catch (e) {
-      console.error("Save error:", e);
       Alert.alert("Error", e.message || "Could not save profile");
     } finally {
       setLoading((p) => ({ ...p, saving: false }));
     }
   };
 
-  const cancelEdit = () => {
-    setEdit(false);
-    // Restore original values
-    setForm({
-      name: userProfile?.name || user?.displayName || "",
-      phone: userProfile?.phone || "",
-      about: userProfile?.about || "",
-      photoURL:
-        userProfile?.photoURL ||
-        userProfile?.photoUrl ||
-        user?.photoURL ||
-        user?.photoUrl ||
-        "",
-    });
-  };
-
   return (
-    <View style={styles.container}>
-      <View style={styles.waterBlobTop} />
-      <View style={styles.waterBlobBottom} />
-
+    <LinearGradient colors={["#dbeafe", "#eff6ff", C.bg]} style={styles.page}>
+      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.card}>
-          {/* ===== Header ===== */}
-          <View style={styles.profileHeader}>
+          <LinearGradient
+            colors={["#0d47a1", "#1976d2", "#42a5f5"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.header}
+          >
             <TouchableOpacity
-              style={styles.avatarContainer}
-              onPress={triggerPicker}
+              style={styles.avatarBox}
+              onPress={() => edit && pickImageNative()}
               activeOpacity={edit ? 0.8 : 1}
               disabled={!edit}
             >
-              <Image
-                source={{ uri: getOptimizedUrl(form.photoURL) }}
-                style={styles.avatar}
-              />
+              <Image source={{ uri: avatarUri }} style={styles.avatar} />
               {edit && (
-                <View style={styles.cameraBadge}>
+                <View style={styles.camBadge}>
                   {loading.img ? (
                     <ActivityIndicator size="small" color={C.white} />
                   ) : (
-                    <MaterialIcons
-                      name="camera-alt"
-                      size={14}
-                      color={C.white}
-                    />
+                    <MaterialIcons name="camera-alt" size={14} color={C.white} />
                   )}
                 </View>
               )}
             </TouchableOpacity>
 
-            <Text style={styles.profileName} numberOfLines={1}>
+            <Text style={styles.name} numberOfLines={1}>
               {form.name || "Administrator"}
             </Text>
-            <Text style={styles.profileEmail} numberOfLines={1}>
+            <Text style={styles.email} numberOfLines={1}>
               {user.email}
             </Text>
-          </View>
+          </LinearGradient>
 
-          {/* ===== Form ===== */}
-          <View style={styles.formBody}>
+          <View style={styles.body}>
             <Field
               label="Full Name"
               val={form.name}
@@ -258,231 +205,94 @@ export default function AdminProfile() {
               keyboardType="phone-pad"
             />
 
-            <View style={styles.btnRow}>
-              {!edit ? (
+            {!edit ? (
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={() => setEdit(true)}
+                activeOpacity={0.85}
+              >
+                <MaterialIcons name="edit" size={16} color={C.white} />
+                <Text style={styles.btnText}>Edit Profile</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.row}>
                 <TouchableOpacity
-                  style={styles.editBtn}
-                  onPress={() => setEdit(true)}
-                  activeOpacity={0.8}
+                  style={[styles.flex, styles.btn, { backgroundColor: C.success }]}
+                  onPress={saveProfile}
+                  disabled={loading.saving}
+                  activeOpacity={0.85}
                 >
-                  <Text style={styles.editBtnText}>Edit Profile</Text>
+                  {loading.saving ? (
+                    <ActivityIndicator size="small" color={C.white} />
+                  ) : (
+                    <Text style={styles.btnText}>Save</Text>
+                  )}
                 </TouchableOpacity>
-              ) : (
-                <View style={styles.actionRow}>
-                  <TouchableOpacity
-                    style={styles.saveBtn}
-                    onPress={saveProfile}
-                    disabled={loading.saving}
-                    activeOpacity={0.8}
-                  >
-                    {loading.saving ? (
-                      <ActivityIndicator size="small" color={C.white} />
-                    ) : (
-                      <Text style={styles.saveBtnText}>Save</Text>
-                    )}
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.cancelBtn}
-                    onPress={cancelEdit}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.cancelBtnText}>Cancel</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </View>
+
+                <TouchableOpacity
+                  style={[styles.flex, styles.btn, styles.cancelBtn]}
+                  onPress={() => {
+                    setEdit(false);
+                    setForm(getInitialForm(user, userProfile));
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[styles.btnText, { color: C.dark }]}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         </View>
       </ScrollView>
-    </View>
+    </LinearGradient>
   );
 }
 
-// ===== Reusable Field Component =====
 const Field = ({ label, val, edit, on, textarea, keyboardType }) => (
-  <View style={styles.fieldGroup}>
-    <Text style={styles.fieldLabel}>{label}</Text>
+  <View>
+    <Text style={styles.label}>{label}</Text>
     {edit ? (
       <TextInput
-        style={[
-          styles.input,
-          textarea && { height: 70, textAlignVertical: "top" },
-        ]}
+        style={[styles.input, textarea && styles.area]}
         value={val}
         onChangeText={on}
         multiline={textarea}
-        numberOfLines={textarea ? 3 : 1}
         keyboardType={keyboardType || "default"}
         placeholder={`Enter ${label.toLowerCase()}...`}
         placeholderTextColor="#94a3b8"
       />
     ) : (
-      <View style={styles.displayBox}>
-        <Text style={styles.displayText}>{val || "---"}</Text>
-      </View>
+      <Text style={styles.val}>{val || "---"}</Text>
     )}
   </View>
 );
 
-// ===== Styles =====
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg, position: "relative" },
-  center: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: C.bg,
-    padding: 20,
-  },
-  unauthTitle: {
-    color: C.danger,
-    fontWeight: "900",
-    fontSize: 14,
-    marginTop: 8,
-  },
-  unauthSub: { color: C.gray, fontSize: 11, marginTop: 4, textAlign: "center" },
+  flex: { flex: 1 },
+  page: { flex: 1, minHeight: "100%" },
+  center: { flex: 1, minHeight: "100%", justifyContent: "center", alignItems: "center", backgroundColor: C.bg, padding: 20 },
+  unauthTitle: { color: C.danger, fontWeight: "800", fontSize: 15, marginTop: 8 },
+  unauthSub: { color: C.gray, fontSize: 12, marginTop: 4, textAlign: "center" },
 
-  waterBlobTop: {
-    position: "absolute",
-    top: -30,
-    right: -40,
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    backgroundColor: "#38bdf8",
-    opacity: 0.16,
-  },
-  waterBlobBottom: {
-    position: "absolute",
-    bottom: -30,
-    left: -40,
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: "#34d399",
-    opacity: 0.14,
-  },
+  scroll: { flexGrow: 1, minHeight: "100%", paddingTop: 120, paddingHorizontal: 16, paddingBottom: 32, alignItems: "center" },
+  card: { width: "100%", maxWidth: 380, backgroundColor: C.white, borderRadius: 18, overflow: "hidden", elevation: 3 },
 
-  scrollContent: {
-    padding: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    flexGrow: 1,
-  },
-  card: {
-    width: "100%",
-    maxWidth: 360,
-    backgroundColor: C.lightBg,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: C.border,
-    overflow: "hidden",
-    elevation: 4,
-  },
+  header: { alignItems: "center", padding: 22 },
+  avatarBox: { position: "relative", marginBottom: 10 },
+  avatar: { width: 88, height: 88, borderRadius: 44, backgroundColor: C.primarySoft },
+  camBadge: { position: "absolute", bottom: 0, right: 0, width: 28, height: 28, borderRadius: 14, backgroundColor: C.primary, justifyContent: "center", alignItems: "center", elevation: 2 },
+  name: { fontSize: 16, fontWeight: "800", color: C.white },
+  email: { fontSize: 11, color: C.primarySoft, marginTop: 2 },
 
-  profileHeader: {
-    alignItems: "center",
-    padding: 20,
-    backgroundColor: "rgba(255,255,255,0.6)",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
-  },
-  avatarContainer: { position: "relative", marginBottom: 10 },
-  avatar: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    borderWidth: 3,
-    borderColor: C.white,
-    backgroundColor: "#e2e8f0",
-  },
-  cameraBadge: {
-    position: "absolute",
-    bottom: 0,
-    right: 0,
-    backgroundColor: C.primary,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: C.white,
-    elevation: 3,
-  },
-  profileName: { fontSize: 15, fontWeight: "900", color: C.dark },
-  profileEmail: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: C.gray,
-    marginTop: 2,
-  },
+  body: { padding: 16, gap: 14 },
+  label: { fontSize: 10, fontWeight: "800", color: C.gray, textTransform: "uppercase", marginBottom: 4 },
+  input: { backgroundColor: "#f8fafc", borderRadius: 10, paddingHorizontal: 12, height: 42, fontSize: 13, color: C.black },
+  area: { height: 74, paddingTop: 10, textAlignVertical: "top" },
+  val: { fontSize: 13, fontWeight: "700", color: C.black, paddingVertical: 6 },
 
-  formBody: { padding: 16, gap: 12 },
-  fieldGroup: { width: "100%" },
-  fieldLabel: {
-    fontSize: 9,
-    fontWeight: "900",
-    color: C.gray,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  input: {
-    backgroundColor: C.white,
-    borderWidth: 1.5,
-    borderColor: "#cbd5e1",
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    height: 40,
-    fontSize: 13,
-    fontWeight: "700",
-    color: C.dark,
-  },
-  displayBox: {
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
-    minHeight: 26,
-    justifyContent: "center",
-  },
-  displayText: { fontSize: 13, fontWeight: "700", color: C.dark },
-
-  btnRow: { marginTop: 10 },
-  editBtn: {
-    backgroundColor: C.dark,
-    height: 42,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    elevation: 2,
-  },
-  editBtnText: {
-    color: C.white,
-    fontSize: 12,
-    fontWeight: "900",
-    textTransform: "uppercase",
-  },
-  actionRow: { flexDirection: "row", gap: 8 },
-  saveBtn: {
-    flex: 1,
-    backgroundColor: C.success,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    elevation: 2,
-  },
-  saveBtnText: { color: C.white, fontSize: 12, fontWeight: "900" },
-  cancelBtn: {
-    flex: 1,
-    backgroundColor: "#f1f5f9",
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  cancelBtnText: { color: C.dark, fontSize: 12, fontWeight: "900" },
+  primaryBtn: { flexDirection: "row", gap: 6, backgroundColor: C.primary, height: 42, borderRadius: 21, justifyContent: "center", alignItems: "center", marginTop: 4 },
+  row: { flexDirection: "row", gap: 8, marginTop: 4 },
+  btn: { height: 40, borderRadius: 20, justifyContent: "center", alignItems: "center" },
+  cancelBtn: { backgroundColor: "#f1f5f9" },
+  btnText: { color: C.white, fontSize: 12, fontWeight: "800" },
 });

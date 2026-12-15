@@ -1,6 +1,6 @@
-// src/dashboard/admin/AdminSettings.js
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image } from "react-native";
+import { useNavigation } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
 import { useAuth } from "../../context/AuthContext";
@@ -77,6 +77,14 @@ const SECTIONS = [
     title: "Content & Offers",
     rows: [
       {
+        id: "team_section",
+        title: "Team Section",
+        subtitle: "View and manage institute team members",
+        icon: "account-group-outline",
+        color: SG.primary,
+        bg: SG.pill,
+      },
+      {
         id: "gallery",
         title: "Gallery",
         subtitle: "Manage institute photos and events",
@@ -114,14 +122,6 @@ const SECTIONS = [
     title: "System & Account",
     rows: [
       {
-        id: "admin_list",
-        title: "Admin List",
-        subtitle: "Manage institute administrators",
-        icon: "shield-account-outline",
-        color: SG.primary,
-        bg: SG.pill,
-      },
-      {
         id: "admin_profile",
         title: "Admin Account",
         subtitle: "Update profile details and credentials",
@@ -134,7 +134,16 @@ const SECTIONS = [
 ];
 
 export default function AdminSettings({ onNavigate }) {
+  const navigation = useNavigation();
   const { user, userProfile } = useAuth();
+
+  const handleRowPress = (routeId) => {
+    if (routeId === "team_section") {
+      navigation.navigate("TeamScreen");
+      return;
+    }
+    onNavigate?.(routeId);
+  };
 
   const adminInfo = useMemo(() => {
     const p = userProfile || {};
@@ -166,7 +175,7 @@ export default function AdminSettings({ onNavigate }) {
           <TouchableOpacity
             style={styles.quickPill}
             activeOpacity={0.85}
-            onPress={() => onNavigate?.("exam_dashboard")}
+            onPress={() => handleRowPress("exam_dashboard")}
           >
             <MaterialCommunityIcons name="view-dashboard-outline" size={14} color={SG.primary} />
             <Text style={styles.quickPillText}>Open Exam Dashboard</Text>
@@ -176,7 +185,7 @@ export default function AdminSettings({ onNavigate }) {
         <TouchableOpacity
           style={[styles.glassCard, styles.accountCard]}
           activeOpacity={0.8}
-          onPress={() => onNavigate?.("admin_profile")}
+          onPress={() => handleRowPress("admin_profile")}
         >
           <Image source={{ uri: adminInfo.avatar }} style={styles.accountAvatar} />
           <View style={styles.flex1}>
@@ -201,7 +210,7 @@ export default function AdminSettings({ onNavigate }) {
                   key={row.id}
                   style={styles.settingRow}
                   activeOpacity={0.75}
-                  onPress={() => onNavigate?.(row.id)}
+                  onPress={() => handleRowPress(row.id)}
                 >
                   <View style={[styles.rowIconWrap, { backgroundColor: row.bg }]}>
                     <MaterialCommunityIcons name={row.icon} size={20} color={row.color} />
@@ -230,7 +239,7 @@ export default function AdminSettings({ onNavigate }) {
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
   transparent: { flex: 1, backgroundColor: "transparent" },
-  scrollContent: { paddingTop: 55, paddingBottom: 110, paddingHorizontal: 14 },
+  scrollContent: { paddingTop: 60, paddingBottom: 110, paddingHorizontal: 14 },
   heroCard: {
     borderRadius: 20,
     padding: 16,

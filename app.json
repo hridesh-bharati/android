@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "DrishteeApp",
@@ -64,7 +65,15 @@
       "expo-font",
       "@react-native-google-signin/google-signin",
       "expo-status-bar",
-      "@config-plugins/react-native-webrtc"
+      "@config-plugins/react-native-webrtc",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false
+          }
+        }
+      ]
     ],
     "extra": {
       "apiUrl": "https://drishteeindia.com",

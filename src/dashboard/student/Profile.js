@@ -1,4 +1,3 @@
-// src/dashboard/student/Profile.js
 import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import {
   StyleSheet, Text, View, Image, ImageBackground, ScrollView,
@@ -25,9 +24,11 @@ const COOLDOWN_MS = 15 * 24 * 60 * 60 * 1000;
 
 const C = {
   white: "#FFFFFF", bg: "#F4F7FB", ink: "#0F172A", sub: "#64748B",
-  border: "#E2E8F0", soft: "#EFF6FF", ice: "#F8FAFC",
-  navy: "#1D4ED8", sky: "#0EA5E9", indigo: "#4F46E5",
+  soft: "#EFF6FF", ice: "#F8FAFC", navy: "#1D4ED8", sky: "#0EA5E9",
+  indigo: "#4F46E5", violet: "#7C3AED", teal: "#06B6D4",
   amber: "#D97706", danger: "#DC2626", online: "#22C55E",
+  dangerBg: "#FEE2E2", coverPill: "rgba(15,23,42,0.45)",
+  backdrop1: "rgba(15,23,42,0.45)", backdrop2: "rgba(15,23,42,0.42)",
 };
 
 const safe = (v) => {
@@ -84,9 +85,9 @@ const maskEmail = (val) => {
   return `${u.slice(0, 2)}••••••@${dom}`;
 };
 
-const Row = ({ icon, label, value, last, blur }) => (
-  <View style={[s.row, !last && s.line]}>
-    <View style={s.rowIcon}><MaterialIcons name={icon} size={18} color={C.navy} /></View>
+const Row = ({ icon, label, value, blur }) => (
+  <View style={[s.row, s.g12]}>
+    <View style={[s.centerAll, s.rowIcon]}><MaterialIcons name={icon} size={18} color={C.navy} /></View>
     <View style={s.f1}>
       <Text style={s.lbl}>{label}</Text>
       <Text style={[s.val, blur && s.blurVal]} numberOfLines={1}>{safe(value)}</Text>
@@ -95,13 +96,13 @@ const Row = ({ icon, label, value, last, blur }) => (
 );
 
 const Card = ({ title, icon, rows, right }) => (
-  <View style={s.card}>
-    <View style={s.cardHead}>
-      <View style={s.headBadge}><MaterialIcons name={icon} size={17} color={C.navy} /></View>
+  <View style={[s.card, s.g6]}>
+    <View style={[s.rowBase, s.g9, s.cardHead]}>
+      <View style={[s.centerAll, s.headBadge]}><MaterialIcons name={icon} size={17} color={C.navy} /></View>
       <Text style={[s.cardTitle, s.f1]}>{title}</Text>
       {right}
     </View>
-    {rows.map((r, i) => <Row key={r.label} {...r} last={i === rows.length - 1} />)}
+    {rows.map((r) => <Row key={r.label} {...r} />)}
   </View>
 );
 
@@ -122,7 +123,8 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
   const params = route?.params || {};
   const paramMember = params.member || params.profile || null;
   const targetEmail = (params.email || paramMember?.email || myEmail || "").trim().toLowerCase();
-  const targetParamId = String(params.studentId || params.uid || paramMember?.uid || paramMember?.id || "").trim();
+  const rawUidParam = String(params.uid || params.userId || paramMember?.uid || "").trim();
+  const targetParamId = String(params.studentId || rawUidParam || paramMember?.id || "").trim();
 
   const [student, setStudent] = useState(paramMember || null);
   const [loading, setLoading] = useState(!paramMember);
@@ -132,7 +134,7 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
   const docRefRef = useRef(null);
 
   const [resolvedUid, setResolvedUid] = useState(
-    paramMember?.uid && paramMember.uid !== "—" ? String(paramMember.uid).trim() : ""
+    rawUidParam && rawUidParam !== "—" && !rawUidParam.includes("@") ? rawUidParam : ""
   );
   const [followersList, setFollowersList] = useState([]);
   const [followingList, setFollowingList] = useState([]);
@@ -158,9 +160,10 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
   const targetUid = useMemo(() => {
     if (isOwnProfile && myUid) return myUid;
     if (resolvedUid) return resolvedUid;
-    if (student?.uid) return String(student.uid).trim();
-    return targetParamId || "";
-  }, [isOwnProfile, myUid, resolvedUid, student?.uid, targetParamId]);
+    if (student?.uid && String(student.uid).trim() !== "—") return String(student.uid).trim();
+    if (rawUidParam && rawUidParam !== targetParamId && !rawUidParam.includes("@")) return rawUidParam;
+    return "";
+  }, [isOwnProfile, myUid, resolvedUid, student?.uid, rawUidParam, targetParamId]);
 
   const isTargetOnline = useUserOnline(targetUid, isOwnProfile ? Boolean(myUid) : Boolean(student?.isOnline));
 
@@ -237,6 +240,31 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
 
     return () => { active = false; unsubDoc(); };
   }, [targetEmail, targetParamId]);
+
+  useEffect(() => {
+    if (resolvedUid || (!targetEmail && !targetParamId)) return;
+    let active = true;
+
+    const conds = [
+      ...(targetEmail ? [where("email", "==", targetEmail)] : []),
+      ...(targetParamId ? [where("studentId", "==", targetParamId), where("uid", "==", targetParamId)] : []),
+    ];
+
+    if (!conds.length) return;
+
+    getDocs(query(collection(db, "users"), or(...conds)))
+      .then((snap) => {
+        if (!active || snap.empty) return;
+        const userDoc = snap.docs[0];
+        const realUid = String(userDoc.data()?.uid || userDoc.id || "").trim();
+        if (realUid) setResolvedUid(realUid);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [resolvedUid, targetEmail, targetParamId]);
 
   useEffect(() => {
     if (!targetUid) {
@@ -348,7 +376,16 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
       const folRef = doc(db, "users", targetUid, "followers", myUid);
       const fingRef = doc(db, "users", myUid, "following", targetUid);
       if (relation === "none") {
-        await setDoc(reqRef, { uid: myUid, name: myName, fullName: myName, photoUrl: myPhoto, status: "pending", createdAt: serverTimestamp() });
+        await setDoc(reqRef, {
+          uid: myUid,
+          fromUid: myUid,
+          name: myName,
+          fullName: myName,
+          photoUrl: myPhoto,
+          toUid: targetUid,
+          status: "pending",
+          createdAt: serverTimestamp(),
+        });
         setIsRequested(true);
       } else if (relation === "requested") {
         await deleteDoc(reqRef);
@@ -471,6 +508,7 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
   const followLabel = relation === "following" ? "Following" : relation === "requested" ? "Requested" : "Follow";
   const shareHandle = `@${displayNameText.toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "") || "drishtee.member"}`;
   const shareLink = `https://drishteeindia.com/profile/${encodeURIComponent(targetUid || student.regNo || shareHandle.slice(1))}`;
+  const presenceColor = isTargetOnline ? C.online : C.danger;
 
   const btns = isOwnProfile
     ? [
@@ -502,7 +540,7 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
 
   const sharePill = (
     <View style={s.coverTop}>
-      <TouchableOpacity style={s.sharePill} onPress={() => setShareOpen(true)}>
+      <TouchableOpacity style={[s.rowBase, s.g5, s.sharePill]} onPress={() => setShareOpen(true)}>
         <MaterialIcons name="share" size={14} color={C.white} />
         <Text style={s.pillTxt}>Share</Text>
       </TouchableOpacity>
@@ -521,32 +559,31 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
       <View style={s.pWhiteBar} />
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         <View style={s.headCard}>
-          {wallpaper ? (
+         {wallpaper ? (
             <ImageBackground source={{ uri: wallpaper }} style={s.cover} resizeMode="cover">
               {sharePill}
             </ImageBackground>
           ) : (
-            <LinearGradient colors={[C.navy, C.indigo, C.sky]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.cover}>
+            <LinearGradient
+               colors={["#0d47a1", "#1976d2", "#42a5f5"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={s.cover}
+            >
               {sharePill}
             </LinearGradient>
           )}
 
           <View style={s.idBody}>
-            <View style={s.topIdentityRow}>
+            <View style={[s.rowBetween, s.topIdentityRow]}>
               <View style={s.avatarBox}>
                 <View style={s.avatarWrap}>
                   <Image source={{ uri: avatar }} style={s.avatar} resizeMode="cover" />
                 </View>
-                {isTargetOnline && <View style={s.onlineDot} />}
+                <View style={[s.onlineDot, { backgroundColor: presenceColor }]} />
               </View>
 
-              <View style={s.statusRow}>
-                {isTargetOnline && (
-                  <View style={s.onlineBadge}>
-                    <View style={s.onlineMiniDot} />
-                    <Text style={s.onlineTxt}>Online</Text>
-                  </View>
-                )}
+              <View style={[s.rowBase, s.g6, s.statusRow]}>
                 <View style={s.handlePill}>
                   <Text style={s.handleTxt} numberOfLines={1}>{shareHandle}</Text>
                 </View>
@@ -560,28 +597,28 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
               </Text>
             )}
 
-            <View style={s.btnRow}>
+            <View style={[s.rowBase, s.g8, s.mt14]}>
               {btns.map((b) => (
                 <TouchableOpacity
                   key={b.label}
-                  style={[s.btn, b.primary ? s.btnPri : s.btnSec]}
+                  style={[s.rowBase, s.centerAll, s.g5, s.btn, b.primary ? s.btnPri : s.btnSec]}
                   disabled={b.disabled}
                   onPress={b.onPress}
                 >
                   <MaterialIcons name={b.icon} size={16} color={b.primary ? C.white : C.ink} />
-                  <Text style={[s.btnTxt, b.primary ? s.txtPri : s.txtSec]}>{b.label}</Text>
+                  <Text style={[s.btnTxt, b.primary ? s.txtPri : s.txtSec]} numberOfLines={1}>{b.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
 
             {canSeeFull && Boolean(targetUid) && (
-              <View style={s.statsRow}>
+              <View style={[s.rowBase, s.g8, s.statsRow]}>
                 {[
                   { key: "followers", n: followersList.length, l: "Followers" },
                   { key: "following", n: followingList.length, l: "Following" },
                   { key: "requests", n: requestsList.length, l: "Requests" },
                 ].map((st) => (
-                  <TouchableOpacity key={st.key} style={s.statBox} onPress={() => setSheetMode(st.key)}>
+                  <TouchableOpacity key={st.key} style={[s.centerAll, s.statBox]} onPress={() => setSheetMode(st.key)}>
                     <Text style={s.statNum}>{st.n}</Text>
                     <Text style={s.statLbl}>{st.l}</Text>
                   </TouchableOpacity>
@@ -591,9 +628,9 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
           </View>
         </View>
 
-        <View style={s.list}>
-          <View style={s.card}>
-            <View style={s.aboutTop}>
+        <View style={[s.list, s.g12]}>
+          <View style={[s.card, s.g6]}>
+            <View style={[s.rowBetween, s.g8]}>
               <Text style={s.cardTitle}>About</Text>
               {isOwnProfile && !editingAbout && (
                 <TouchableOpacity onPress={openAboutEditor}>
@@ -604,7 +641,7 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
               )}
             </View>
             {editingAbout ? (
-              <View style={s.gap8}>
+              <View style={s.g8}>
                 <TextInput
                   style={s.input}
                   value={aboutText}
@@ -613,9 +650,9 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
                   placeholder="Max 20 chars..."
                   placeholderTextColor={C.sub}
                 />
-                <View style={s.aboutFoot}>
+                <View style={s.rowBetween}>
                   <Text style={s.count}>{aboutText.length}/{ABOUT_MAX} · 15d</Text>
-                  <View style={s.row6}>
+                  <View style={[s.rowBase, s.g6]}>
                     <TouchableOpacity style={s.smallSec} onPress={() => setEditingAbout(false)}>
                       <Text style={s.txtSec}>Cancel</Text>
                     </TouchableOpacity>
@@ -631,8 +668,8 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
           </View>
 
           {isOwnProfile && (
-            <View style={s.card}>
-              <View style={s.aboutTop}>
+            <View style={[s.card, s.g6]}>
+              <View style={[s.rowBetween, s.g8]}>
                 <View style={s.f1}>
                   <Text style={s.cardTitle}>Private Profile</Text>
                   <Text style={s.lbl}>Show only Pic, Name & About to non-followers</Text>
@@ -641,7 +678,7 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
                   value={isPrivate}
                   disabled={savingPriv}
                   onValueChange={handleTogglePrivate}
-                  trackColor={{ false: C.border, true: C.soft }}
+                  trackColor={{ false: C.ice, true: C.soft }}
                   thumbColor={isPrivate ? C.navy : C.white}
                 />
               </View>
@@ -653,20 +690,20 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
       </ScrollView>
 
       <Modal visible={shareOpen} transparent animationType="fade" onRequestClose={() => setShareOpen(false)}>
-        <View style={s.centerBackdrop}>
-          <View style={s.shareCard}>
-            <View style={s.sheetHead}>
+        <View style={[s.centerAll, s.backdrop1]}>
+          <View style={[s.shareCard, s.g12]}>
+            <View style={[s.rowBetween, s.sheetHead]}>
               <Text style={s.sheetTitle}>Share Profile</Text>
               <TouchableOpacity onPress={() => setShareOpen(false)}>
                 <MaterialIcons name="close" size={20} color={C.ink} />
               </TouchableOpacity>
             </View>
-            <View style={s.shareBox}>
+            <View style={[s.centerAll, s.g4, s.shareBox]}>
               <Image source={{ uri: avatar }} style={s.shareAvatar} />
               <Text style={s.shareName}>{displayNameText}</Text>
               <Text style={s.shareHandle}>{shareHandle}</Text>
             </View>
-            <View style={s.rowEnd}>
+            <View style={[s.rowBase, s.g8, s.rowEnd]}>
               <TouchableOpacity style={s.smallSec} onPress={() => { Clipboard.setString(shareLink); Alert.alert("Copied", "Link copied."); }}>
                 <Text style={s.txtSec}>Copy Link</Text>
               </TouchableOpacity>
@@ -679,9 +716,9 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
       </Modal>
 
       <Modal visible={Boolean(sheetMode)} transparent animationType="slide" onRequestClose={() => setSheetMode(null)}>
-        <View style={s.sheetBackdrop}>
-          <View style={s.sheetCard}>
-            <View style={s.sheetHead}>
+        <View style={s.backdrop2}>
+          <View style={[s.sheetCard, s.g10]}>
+            <View style={[s.rowBetween, s.sheetHead]}>
               <Text style={s.sheetTitle}>{sheetTitle}</Text>
               <TouchableOpacity onPress={() => setSheetMode(null)}>
                 <MaterialIcons name="close" size={20} color={C.ink} />
@@ -694,13 +731,13 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
                 sheetItems.map((item) => {
                   const itemName = pickName(item);
                   return (
-                    <View key={item.id} style={s.reqRow}>
-                      <TouchableOpacity style={s.flexRow} onPress={() => openMember(item)}>
+                    <View key={item.id} style={[s.rowBetween, s.g10, s.reqRow]}>
+                      <TouchableOpacity style={[s.rowBase, s.g10, s.f1]} onPress={() => openMember(item)}>
                         <Image source={{ uri: getAvatar(item.photoUrl, itemName) }} style={s.reqAvatar} />
                         <Text style={s.reqName} numberOfLines={1}>{itemName}</Text>
                       </TouchableOpacity>
                       {sheetMode === "requests" && isOwnProfile && (
-                        <View style={s.row6}>
+                        <View style={[s.rowBase, s.g6]}>
                           <TouchableOpacity style={s.acceptBtn} onPress={() => handleAcceptRequest(item)}>
                             <Text style={s.txtPri}>Accept</Text>
                           </TouchableOpacity>
@@ -724,88 +761,85 @@ export default function Profile({ route, navigation, onBackToDashboard }) {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   pWhiteBar: { height: 44, backgroundColor: C.white },
-  scroll: { paddingBottom: 78 },
+  scroll: { paddingBottom: 24 },
   f1: { flex: 1 },
-  flexRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-  row6: { flexDirection: "row", gap: 6 },
-  rowEnd: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
-  gap8: { gap: 8 },
+  mt14: { marginTop: 14 },
+  rowBase: { flexDirection: "row", alignItems: "center" },
+  rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  centerAll: { justifyContent: "center", alignItems: "center" },
+  rowEnd: { justifyContent: "flex-end" },
+  g4: { gap: 4 }, g5: { gap: 5 }, g6: { gap: 6 }, g8: { gap: 8 }, g9: { gap: 9 }, g10: { gap: 10 }, g12: { gap: 12 },
+
   center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: C.bg, padding: 24 },
   emptyTitle: { fontSize: 15, fontWeight: "800", color: C.ink, marginTop: 8 },
   emptySub: { fontSize: 12, color: C.sub, marginTop: 4, textAlign: "center", paddingVertical: 8 },
 
-  headCard: { backgroundColor: C.white, borderBottomLeftRadius: 22, borderBottomRightRadius: 22, overflow: "hidden", borderBottomWidth: 1, borderBottomColor: C.border },
+  headCard: { backgroundColor: C.white, borderBottomLeftRadius: 22, borderBottomRightRadius: 22, overflow: "hidden" },
   cover: { height: 200, width: "100%" },
+  coverTint: { flex: 1 },
   coverTop: { flex: 1, alignItems: "flex-start", padding: 12 },
-  sharePill: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(15,23,42,0.55)", paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },
+  sharePill: { backgroundColor: C.coverPill, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },
   pillTxt: { fontSize: 10.5, fontWeight: "700", color: C.white },
 
   idBody: { paddingHorizontal: 16, paddingBottom: 16 },
-  topIdentityRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 },
+  topIdentityRow: { alignItems: "flex-end", marginBottom: 8 },
   avatarBox: { width: 96, height: 96, marginTop: -48 },
-  avatarWrap: { width: 96, height: 96, borderRadius: 48, borderWidth: 4, borderColor: C.white, backgroundColor: C.soft, overflow: "hidden" },
+  avatarWrap: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: C.white, backgroundColor: C.soft, overflow: "hidden" },
   avatar: { width: "100%", height: "100%" },
-  onlineDot: { position: "absolute", right: 3, bottom: 3, width: 18, height: 18, borderRadius: 9, backgroundColor: C.online, borderWidth: 3, borderColor: C.white },
+  onlineDot: { position: "absolute", right: 2, bottom: 2, width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: C.white, backgroundColor: C.online },
 
-  statusRow: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "68%" },
-  onlineBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#DCFCE7", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
-  onlineMiniDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.online },
-  onlineTxt: { fontSize: 10.5, fontWeight: "800", color: "#15803D" },
+  statusRow: { maxWidth: "68%" },
   handlePill: { backgroundColor: C.soft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   handleTxt: { fontSize: 11, fontWeight: "700", color: C.navy },
 
   name: { fontSize: 20, fontWeight: "800", color: C.ink },
-  meta: { fontSize: 12.5, color: "#475569", fontWeight: "600", marginTop: 2 },
+  meta: { fontSize: 12.5, color: C.sub, fontWeight: "600", marginTop: 2 },
 
-  btnRow: { flexDirection: "row", gap: 8, marginTop: 14 },
-  btn: { flex: 1, height: 38, borderRadius: 999, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingHorizontal: 10 },
+  btn: { flex: 1, height: 38, borderRadius: 999, paddingHorizontal: 10 },
   btnPri: { backgroundColor: C.navy },
-  btnSec: { backgroundColor: C.ice, borderWidth: 1, borderColor: C.border },
+  btnSec: { backgroundColor: C.ice },
   btnTxt: { fontSize: 11.5, fontWeight: "700" },
   txtPri: { color: C.white, fontSize: 12, fontWeight: "700" },
   txtSec: { color: C.ink, fontSize: 12, fontWeight: "700" },
   txtMuted: { color: C.sub, fontSize: 11.5, fontWeight: "700" },
 
-  statsRow: { flexDirection: "row", gap: 8, marginTop: 12 },
-  statBox: { flex: 1, backgroundColor: C.ice, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: 8, alignItems: "center" },
+  statsRow: { marginTop: 12 },
+  statBox: { flex: 1, backgroundColor: C.ice, borderRadius: 12, paddingVertical: 8 },
   statNum: { fontSize: 14.5, fontWeight: "800", color: C.ink },
   statLbl: { fontSize: 10.5, color: C.sub, fontWeight: "600" },
 
-  list: { padding: 14, gap: 12 },
-  card: { backgroundColor: C.white, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: C.border, gap: 6 },
-  cardHead: { flexDirection: "row", alignItems: "center", gap: 9, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
-  headBadge: { width: 28, height: 28, borderRadius: 8, backgroundColor: C.soft, alignItems: "center", justifyContent: "center" },
+  list: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 6 },
+  card: { backgroundColor: C.white, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
+  cardHead: { paddingBottom: 10 },
+  headBadge: { width: 28, height: 28, borderRadius: 8, backgroundColor: C.soft },
   cardTitle: { fontSize: 14, fontWeight: "800", color: C.ink },
-  aboutTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   linkTxt: { fontSize: 11.5, fontWeight: "700", color: C.navy },
-  aboutFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   count: { fontSize: 11, color: C.sub, fontWeight: "700" },
-  input: { height: 38, borderRadius: 10, borderWidth: 1, borderColor: C.navy, paddingHorizontal: 10, fontSize: 13, color: C.ink, backgroundColor: C.ice },
+  input: { height: 38, borderRadius: 10, paddingHorizontal: 10, fontSize: 13, color: C.ink, backgroundColor: C.ice },
   smallPri: { backgroundColor: C.navy, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
   smallSec: { backgroundColor: C.soft, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
 
-  row: { flexDirection: "row", alignItems: "center", paddingVertical: 11, gap: 12 },
-  line: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
-  rowIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: C.soft, alignItems: "center", justifyContent: "center" },
+  row: { flexDirection: "row", alignItems: "center", paddingVertical: 11 },
+  rowIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: C.soft },
   lbl: { fontSize: 11, color: C.sub, fontWeight: "600" },
   val: { fontSize: 13.5, color: C.ink, fontWeight: "700", marginTop: 1 },
   blurVal: { color: C.sub, letterSpacing: 0.6 },
 
-  centerBackdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)", justifyContent: "center", alignItems: "center", padding: 20 },
-  shareCard: { width: "100%", maxWidth: 340, backgroundColor: C.white, borderRadius: 18, padding: 14, gap: 12 },
-  shareBox: { backgroundColor: C.ice, borderRadius: 14, padding: 14, alignItems: "center", gap: 4, borderWidth: 1, borderColor: C.border },
-  shareAvatar: { width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: C.navy },
+  backdrop1: { flex: 1, backgroundColor: C.backdrop1, padding: 20 },
+  shareCard: { width: "100%", maxWidth: 340, backgroundColor: C.white, borderRadius: 18, padding: 14 },
+  shareBox: { backgroundColor: C.ice, borderRadius: 14, padding: 14 },
+  shareAvatar: { width: 64, height: 64, borderRadius: 32 },
   shareName: { fontSize: 15, fontWeight: "800", color: C.ink },
   shareHandle: { fontSize: 12, fontWeight: "700", color: C.navy },
 
-  sheetBackdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.42)", justifyContent: "flex-end" },
-  sheetCard: { backgroundColor: C.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 14, minHeight: "55%", maxHeight: "88%", gap: 10 },
-  sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
+  backdrop2: { flex: 1, backgroundColor: C.backdrop2, justifyContent: "flex-end" },
+  sheetCard: { backgroundColor: C.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 14, minHeight: "55%", maxHeight: "88%" },
+  sheetHead: { paddingBottom: 8 },
   sheetTitle: { fontSize: 14.5, fontWeight: "800", color: C.ink },
-  reqRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
+  reqRow: { paddingVertical: 7 },
   reqAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.soft },
   reqName: { flex: 1, fontSize: 13, fontWeight: "700", color: C.ink },
   acceptBtn: { backgroundColor: C.navy, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },
-  declineBtn: { backgroundColor: "#FEE2E2", paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },
+  declineBtn: { backgroundColor: C.dangerBg, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },
   declineTxt: { color: C.danger, fontSize: 11.5, fontWeight: "700" },
 });

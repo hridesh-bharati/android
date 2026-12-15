@@ -26,7 +26,7 @@ import GalleryScreen from "../../components/gallery/GalleryScreen";
 import CreateOffer from "./offers/CreateOffer";
 import DeleteOffer from "./offers/DeleteOffer";
 import QuickInquiryWidget from "./enquery/QuickInquiryWidget";
-import AdminList from "./system/AdminList";
+ 
 
 const SWIPE_TABS = ["dashboard", "admitted", "attendance", "analytics"];
 
@@ -155,8 +155,6 @@ export default function AdminDashboard({ route, navigation }) {
         return <CreateOffer navigation={{ navigate: openRoute }} />;
       case "delete_offers":
         return <DeleteOffer />;
-      case "admin_list":
-        return <AdminList />;
       case "settings":
         return <AdminSettings onNavigate={openRoute} />;
       case "profile":

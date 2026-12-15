@@ -150,7 +150,7 @@ export default function TeamScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%' },
   scroll: { flex: 1, width: '100%' },
-  content: { width: '100%', paddingTop: 40, paddingHorizontal: 12, paddingBottom: 28 },
+  content: { width: '100%', paddingTop: 60, paddingHorizontal: 12, paddingBottom: 28 },
   header: { width: '100%', alignItems: 'center', marginBottom: 16 },
   title: { fontSize: 22, fontWeight: '900', color: '#ffffff', marginBottom: 4 },
   accent: { color: '#7dd3fc' },
