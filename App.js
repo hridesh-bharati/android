@@ -1,5 +1,5 @@
 // App.js
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useContext } from 'react'; // useContext add karo
 import { StatusBar, StyleSheet, Platform, View, LogBox } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
@@ -7,9 +7,10 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Toast from 'react-native-toast-message';
 
-import { AuthProvider } from './src/context/AuthContext';
+import { AuthProvider, AuthContext } from './src/context/AuthContext'; // AuthContext import karo
 import { NotificationProvider } from './src/context/NotificationContext';
 import AppNavigator from './src/navigation/AppNavigator';
+import { registerForPushNotificationsAsync } from './src/services/pushNotificationService'; // yeh import karo
 
 LogBox.ignoreLogs([
   'expo-notifications: Android Push notifications',
@@ -19,9 +20,6 @@ LogBox.ignoreLogs([
 const isExpoGo =
   Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
-/* ============================================================
-   NOTIFICATION HANDLER — Foreground popups
-   ============================================================ */
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
@@ -36,6 +34,20 @@ function MainApp() {
   const insets = useSafeAreaInsets();
   const notificationListener = useRef(null);
   const responseListener = useRef(null);
+  const { user } = useContext(AuthContext) || {}; // user nikalo
+
+  // ============================================================
+  // YEH NAYA EFFECT HAI: Login hone par push token save karo
+  // ============================================================
+  useEffect(() => {
+    if (user?.uid) {
+      registerForPushNotificationsAsync(user.uid)
+        .then((token) => {
+          if (token) console.log('✅ Push token saved:', token);
+        })
+        .catch((e) => console.log('Push token error:', e?.message || e));
+    }
+  }, [user?.uid]);
 
   useEffect(() => {
     let active = true;
@@ -74,12 +86,6 @@ function MainApp() {
       } catch (err) {
         console.log('Permission check skipped/error:', err?.message || err);
       }
-
-      if (isExpoGo) {
-        console.log(
-          'Expo Go detected: Remote push token requires a Development Build.'
-        );
-      }
     };
 
     initNotifications().catch((e) =>
@@ -117,14 +123,7 @@ function MainApp() {
   }, []);
 
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          paddingBottom: insets.bottom,
-        },
-      ]}
-    >
+    <View style={[styles.container, { paddingBottom: insets.bottom }]}>
       <StatusBar
         barStyle="dark-content"
         backgroundColor="transparent"
@@ -151,10 +150,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-  },
+  container: { flex: 1, backgroundColor: '#ffffff' },
   toastLayer: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 9999,
